@@ -7,6 +7,8 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2026.11.8] - 2026-11-29
+
 ### Changed
 
 - The setpoint follows the time-weighted mean of the inlet temperature over 15 minutes with a hysteresis,
@@ -211,7 +213,8 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Home Assistant 2026.3 or later.
 
-[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.7...HEAD
+[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.8...HEAD
+[2026.11.8]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.7...v2026.11.8
 [2026.11.7]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.6...v2026.11.7
 [2026.11.6]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.5...v2026.11.6
 [2026.11.5]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.4...v2026.11.5
