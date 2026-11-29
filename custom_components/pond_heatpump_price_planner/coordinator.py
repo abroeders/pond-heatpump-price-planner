@@ -14,7 +14,7 @@ from datetime import datetime
 from functools import partial
 from typing import Any
 
-from homeassistant.components.climate import ATTR_PRESET_MODE
+from homeassistant.components.climate import ATTR_PRESET_MODE, ATTR_TARGET_TEMP_STEP
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
@@ -96,10 +96,10 @@ from .core.model import ModeClassifier, ModelParams
 from .core.planner import DynamicProgrammingPlanner, Plan, PlanRequest
 from .core.preset import CapacityPreset, preset_strategy
 from .core.pricing import day_ahead_known_until
-from .core.safety import Decision, SafetyGuard
+from .core.safety import Decision, SafetyGuard, ShortfallTracker
 from .core.samples import QUARTER, PowerIntegrator, Sample, quarter_start
 from .core.seeding import SeedEntities
-from .core.setpoint import OffsetSetpoint
+from .core.setpoint import FilteredBase, OffsetSetpoint
 from .core.tracking import PredictionTracker
 from .core.tuning import TuningResult, tune_surcharge
 from .history import async_backfill_presets, async_seed_store
@@ -143,6 +143,8 @@ class PlannerData:
     applied: ApplyResult | None = None
     measured_mode: str | None = None
     mismatch: bool = False
+    shortfall: bool = False
+    shortfall_since: float | None = None
     price_status: str = "no_prices"
     known_quarters: int = 0  # quarters of the plan with a known (not forecast) price
     surplus: list[float] | None = None  # solar surplus per quarter (kW), when solar is configured
@@ -199,8 +201,10 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                     "start": self.options[OPT_OFFSET_START],
                 }
             ),
+            shortfall=ShortfallTracker(settle=float(self.options[OPT_SETTLE]) * 60),
             presets=self.presets,
         )
+        self.inlet_base = FilteredBase()
         self.power = PowerIntegrator()
         self.flow = FlowAccumulator(
             float(self.options[OPT_RUN_THRESHOLD]), float(self.options[OPT_SETTLE]) * 60
@@ -211,6 +215,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         self._unsubs: list = []
         self._replan_handle = None
         self._last_mode: str | None = None
+        self._last_base: float | None = None  # the filtered inlet base at the last inlet reading
         self._started = True  # whether the compressor runs (power at least low_w)
 
     # --- lifecycle ---------------------------------------------------------------------------------
@@ -257,6 +262,9 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             self.power.add(now, power)
             self.flow.update(now, power=power)
         self.flow.update(now, **self._flow_state())
+        if (inlet := self.inputs.inlet()) is not None:
+            self.inlet_base.add(now, inlet)
+            self._last_base = self._filtered_base(now)
         watched = [
             self.links.get(k)
             for k in (
@@ -339,8 +347,12 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                     self.hass.async_create_task(self._async_reapply())
         if entity_id == self.links.get(CONF_INLET) and value is not None:
             self.flow.update(t, t_in=value)
-            if self.data.decision is not None and self.settings[SET_CONTROL]:
-                self.hass.async_create_task(self._async_reapply())
+            self.inlet_base.add(t, value)
+            base = self._filtered_base(t)
+            if base != self._last_base:
+                self._last_base = base
+                if self.data.decision is not None and self.settings[SET_CONTROL]:
+                    self.hass.async_create_task(self._async_reapply())
         if entity_id == self.links.get(CONF_OUTLET) and value is not None:
             self.flow.update(t, t_out=value)
         if entity_id == self.links.get(CONF_POND) and value is not None:
@@ -449,7 +461,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             self._started = self._running(power)
             applied = await self.controller.async_apply(
                 decision,
-                self.inputs.inlet(),
+                self._setpoint_base(now),
                 pond if pond is not None else target,
                 bool(self.settings[SET_CONTROL]),
                 now,
@@ -460,6 +472,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             elif not self.settings[SET_CONTROL]:
                 self._last_mode = measured
             mismatch = self.controller.check_following(measured, now) if self.settings[SET_CONTROL] else False
+            shortfall = self.controller.check_power(measured, now) if self.settings[SET_CONTROL] else False
             if plan is not None:
                 i = min(PREDICTION_HOURS * 4, len(plan.temps)) - 1
                 self.tracker.predict(start + (i + 1) * QUARTER, plan.temps[i])
@@ -472,6 +485,8 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                 measured,
                 mismatch,
             )
+            d.shortfall = shortfall
+            d.shortfall_since = self.controller.shortfall.since if shortfall else None
             d.price_status, d.pond, d.surcharge = prices.status, pond, self._surcharge()
             d.known_quarters, d.surplus = prices.known, surplus
             d.prediction_error = self.tracker.mean_abs_error()
@@ -480,6 +495,16 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             d.heat_loss_w_per_k = heat_loss_w_per_k(self.params, bool(self.settings[SET_COVER]), capacity)
             d.updated = now
             self.async_set_updated_data(d)
+
+    def _filtered_base(self, now: float) -> float | None:
+        state = self.hass.states.get(self.controller.climate_entity)
+        step = float(state.attributes.get(ATTR_TARGET_TEMP_STEP) or 1) if state is not None else 1.0
+        return self.inlet_base.base(now, step)
+
+    def _setpoint_base(self, now: float) -> float | None:
+        """The inlet base for the setpoint: filtered, or the raw reading until there is one."""
+        base = self._filtered_base(now)
+        return base if base is not None else self.inputs.inlet()
 
     def _running(self, power_w: float | None) -> bool:
         """Whether the compressor runs; without a power reading assume it does (no start setpoint)."""
@@ -493,7 +518,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                 return
             self.data.applied = await self.controller.async_apply(
                 self.data.decision,
-                self.inputs.inlet(),
+                self._setpoint_base(time.time()),
                 pond,
                 bool(self.settings[SET_CONTROL]),
                 time.time(),

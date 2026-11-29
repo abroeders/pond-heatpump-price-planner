@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, HVACAction, HVACMode
@@ -50,7 +51,8 @@ class PondThermostat(PlannerEntity, ClimateEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        decision = self.coordinator.data.decision
+        data = self.coordinator.data
+        decision = data.decision
         return {
             "mode": decision.mode if decision else None,
             "reason": decision.reason if decision else None,
@@ -59,6 +61,12 @@ class PondThermostat(PlannerEntity, ClimateEntity):
             ),
             "band": self.coordinator.settings[SET_BAND],
             "control": bool(self.coordinator.settings[SET_CONTROL]),
+            "shortfall": data.shortfall,
+            "shortfall_since": (
+                datetime.fromtimestamp(data.shortfall_since, UTC).isoformat()
+                if data.shortfall_since
+                else None
+            ),
         }
 
     async def async_set_temperature(self, **kwargs: Any) -> None:

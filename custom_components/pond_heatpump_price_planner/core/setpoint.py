@@ -32,6 +32,49 @@ def _round_to_step(value: float, step: float) -> float:
     return math.floor(value / step + 0.5) * step
 
 
+@dataclass
+class FilteredBase:
+    """The inlet temperature as a stable base for the setpoint.
+
+    Many sensors report whole degrees and flip between two values. The base is the time-weighted mean over a
+    window and only moves when the mean is clearly past the rounding boundary (hysteresis).
+    See docs/design/2026-11-29-stable-high-power.md §3.
+    """
+
+    window_s: float = 900.0
+    min_s: float = 300.0  # with less data than this the last reading is used
+    hysteresis: float = 0.2  # K, on top of half a step
+    _readings: list[tuple[float, float]] = field(default_factory=list)
+    _base: float | None = None
+
+    def add(self, t: float, value: float) -> None:
+        self._readings.append((t, value))
+        # keep the reading that was already valid at the start of the window
+        cutoff = t - self.window_s
+        while len(self._readings) > 1 and self._readings[1][0] <= cutoff:
+            self._readings.pop(0)
+
+    def mean(self, now: float) -> float | None:
+        if not self._readings:
+            return None
+        start = max(now - self.window_s, self._readings[0][0])
+        if now - start < self.min_s:
+            return self._readings[-1][1]
+        total = 0.0
+        for i, (t, value) in enumerate(self._readings):
+            end = self._readings[i + 1][0] if i + 1 < len(self._readings) else now
+            total += value * max(0.0, min(end, now) - max(t, start))
+        return total / (now - start)
+
+    def base(self, now: float, step: float) -> float | None:
+        mean = self.mean(now)
+        if mean is None:
+            return None
+        if self._base is None or abs(mean - self._base) >= (step or 1.0) / 2 + self.hysteresis:
+            self._base = _round_to_step(mean, step)
+        return self._base
+
+
 @dataclass(frozen=True)
 class OffsetSetpoint:
     """Setpoint = rounded inlet temperature (or pond temperature) + offset of the mode, within the limits.
