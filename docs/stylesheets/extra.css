@@ -1,0 +1,28 @@
+/* Screenshot sizes on the documentation site (#56); on GitHub the images keep their own size. */
+
+/* dialogs of Home Assistant: about their size on screen, with a shadow so their white stands out */
+.md-typeset img[src*="images/ha-install-"],
+.md-typeset img[src*="images/ha-options"] {
+  max-width: 460px;
+  width: 100%;
+  border-radius: 28px;
+  filter: drop-shadow(0 2px 8px rgb(0 0 0 / 25%));
+}
+
+/* the card alone: its own width */
+.md-typeset img[src*="images/card-light"],
+.md-typeset img[src*="images/card-dark"],
+.md-typeset img[src*="images/card-tooltip"] {
+  max-width: 520px;
+  width: 100%;
+}
+
+/* support button in the top bar: always visible, in Buy Me a Coffee's yellow on hover */
+.md-header__button.phpp-coffee {
+  display: inline-block;
+}
+
+.md-header__button.phpp-coffee:hover {
+  color: #ffdd00;
+  opacity: 1;
+}

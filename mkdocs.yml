@@ -1,0 +1,86 @@
+# Documentation site on GitHub Pages (#56), built from docs/ by .github/workflows/docs.yml
+site_name: Pond Heat Pump Price Planner
+site_description: Home Assistant integration that heats a pond with a heat pump at the lowest cost
+site_url: https://abroeders.github.io/pond-heatpump-price-planner/
+repo_url: https://github.com/abroeders/pond-heatpump-price-planner
+repo_name: abroeders/pond-heatpump-price-planner
+edit_uri: edit/develop/docs/
+
+docs_dir: docs
+exclude_docs: |
+  design/
+  overrides/
+  hooks.py
+  __pycache__/
+hooks:
+  - docs/hooks.py
+
+nav:
+  - Home: README.md
+  - Getting started:
+      - Installation: installation.md
+      - Configuration: configuration.md
+      - Day/night tariff: fixed-tariff.md
+  - Using it:
+      - Entities: entities.md
+      - The card: card.md
+      - Dashboard examples: dashboard.md
+      - How it works: how-it-works.md
+      - COP and heat loss: cop.md
+  - Help:
+      - FAQ: faq.md
+      - Troubleshooting: troubleshooting.md
+  - Developers:
+      - Architecture: architecture.md
+
+theme:
+  name: material
+  custom_dir: docs/overrides  # partials/header.html: support button in the top bar
+  logo: assets/icon.svg  # brand/icon.svg, added by docs/hooks.py
+  favicon: assets/icon.svg
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      toggle:
+        icon: material/weather-night
+        name: Dark theme
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      toggle:
+        icon: material/weather-sunny
+        name: Light theme
+
+extra:
+  social:
+    - icon: simple/buymeacoffee
+      link: https://www.buymeacoffee.com/abroeders
+      name: Support the development with a coffee
+    - icon: fontawesome/brands/github
+      link: https://github.com/abroeders/pond-heatpump-price-planner
+      name: Source code on GitHub
+
+extra_css:
+  - stylesheets/extra.css
+
+markdown_extensions:
+  - tables
+  - admonition
+  - attr_list
+  - toc:
+      permalink: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+validation:
+  links:
+    unrecognized_links: warn
