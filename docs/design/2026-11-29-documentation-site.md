@@ -13,7 +13,7 @@ on GitHub.
 
 ## 2. Site
 
-- Built with MkDocs 1.6 and Material for MkDocs, pinned in `requirements-docs.txt`.
+- Built with MkDocs 1.6 and Material for MkDocs, pinned with hashes (all transitive dependencies) in `requirements/docs.txt`.
 - `mkdocs.yml` at the repository root: `site_url` `https://abroeders.github.io/pond-heatpump-price-planner/`,
   `repo_url`, `edit_uri: edit/develop/docs/`, theme `material` with primary colour **teal**, light and dark
   palettes that follow the system, `navigation.sections`, `navigation.top`, `search.highlight`,
@@ -101,7 +101,7 @@ screen with a shadow, the card at its own width); on GitHub the images keep thei
 ## 8. Publishing
 
 - `.github/workflows/docs.yml`: on every push to `main` and by hand; job `build` installs
-  `requirements-docs.txt`, runs `mkdocs build --strict` and uploads `site/` as a Pages artifact; job
+  `requirements/docs.txt` (wheels only, with hashes), runs `mkdocs build --strict` and uploads `site/` as a Pages artifact; job
   `deploy` publishes it with `actions/deploy-pages`. Actions pinned by commit SHA, `permissions: contents:
   read` at the top, `pages: write` and `id-token: write` only for `deploy`.
 - The site follows `main`, so it matches the latest release.

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -29,7 +30,7 @@ DEMO = ROOT / "scripts" / "demo"
 PORT = 18123
 URL = f"http://127.0.0.1:{PORT}"
 CLIENT = f"{URL}/"
-PASSWORD = "demo-demo"  # a throw-away demo on 127.0.0.1
+PASSWORD = secrets.token_urlsafe(16)  # a new one for every throw-away demo on 127.0.0.1
 DOMAIN = "pond_heatpump_price_planner"
 TITLE = "Pond heat pump"
 NAME = "Pond Heat Pump Price Planner"
@@ -313,7 +314,7 @@ def screenshots(tokens: dict, wanted: set[str]) -> None:
         if not wanted or "install" in wanted:
             print("shot install")
             install(browser)
-        elif not template(f"{{{{ integration_entities('{DOMAIN}') | count }}}}", token) != "0":
+        elif template(f"{{{{ integration_entities('{DOMAIN}') | count }}}}", token) == "0":
             sys.exit("Take 'install' first: the integration is not set up")
         time.sleep(5)  # the planner's first plan
         planner = device(token)
