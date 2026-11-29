@@ -7,6 +7,11 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+
+- Documentation site on GitHub Pages, with screenshots of Home Assistant from a made-up demo installation
+  (#56).
+
 ## [2026.11.8] - 2026-11-29
 
 ### Changed

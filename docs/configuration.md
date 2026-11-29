@@ -54,6 +54,10 @@ A solar forecast sensor is read from a `forecast` list with `w` (W) per entry, o
 
 ## Options
 
+*Settings → Devices & services → Pond Heat Pump Price Planner → Configure.* The first part of the dialog:
+
+![The first options of the planner](images/ha-options.png)
+
 | Key | Default | Range | Meaning | Effect of changing it |
 |---|---|---|---|---|
 | `price_multiplier` | 1 | 0–10 | effective price = price × multiplier + addition | must give your real price per kWh; wrong values make high power look cheaper or dearer than it is |

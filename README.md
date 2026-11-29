@@ -2,6 +2,10 @@
 
 # Pond Heat Pump Price Planner
 
+[![Documentation](https://img.shields.io/badge/docs-GitHub%20Pages-009688.svg)](https://abroeders.github.io/pond-heatpump-price-planner/)
+[![Release](https://img.shields.io/github/v/release/abroeders/pond-heatpump-price-planner)](https://github.com/abroeders/pond-heatpump-price-planner/releases)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://www.buymeacoffee.com/abroeders)
+
 A Home Assistant integration that heats a pond with a heat pump at the lowest cost while keeping the water
 temperature stable for the fish.
 
@@ -45,7 +49,7 @@ at high power, with 1–2 starts a day and the pond within ±0.25 K.
 
 **In use with** a W'eau pond heat pump (inverter, whole-degree setpoint, controlled through its `climate`
 entity in Home Assistant). The default setpoint offsets come from this heat pump; for another heat pump, check
-them as described in [Configuration](docs/configuration.md#finding-the-setpoint-offsets-for-another-heat-pump).
+them as described in [Configuration](https://abroeders.github.io/pond-heatpump-price-planner/configuration/#finding-the-setpoint-offsets-for-another-heat-pump).
 
 ## Quick start
 
@@ -58,23 +62,33 @@ them as described in [Configuration](docs/configuration.md#finding-the-setpoint-
    price options if your price sensor shows a bare exchange price.
 5. **Dry run first.** Watch the plan for a week, then turn on *Control the heat pump*.
 
-The [installation guide](docs/installation.md) explains every step.
+The [installation guide](https://abroeders.github.io/pond-heatpump-price-planner/installation/) explains every step.
 
 ## Documentation
 
+The full documentation is on the [documentation site](https://abroeders.github.io/pond-heatpump-price-planner/).
+
 | Page | |
 |---|---|
-| [Installation guide](docs/installation.md) | step by step, including the switch-over from existing automations |
-| [Configuration](docs/configuration.md) | every link and option, and what leaving it out does |
-| [Price sensor for a day/night tariff](docs/fixed-tariff.md) | a template sensor for a normal and off-peak tariff, without a dynamic contract |
-| [Entities](docs/entities.md) | what every sensor, number, switch and attribute shows |
-| [How it works](docs/how-it-works.md) | model, learning, planning, safety, with formulas |
-| [COP, heat loss and thermal power](docs/cop.md) | both COP methods with formulas |
-| [Lovelace card](docs/card.md) | the built-in card: animated heat pump, thermostat with band, plan, figures |
-| [Dashboard examples](docs/dashboard.md) | standard cards: thermostat, entities, plan chart, history |
-| [Troubleshooting](docs/troubleshooting.md) | symptoms, causes, fixes |
-| [FAQ](docs/faq.md) | short answers |
-| [Architecture](docs/architecture.md) and [designs](docs/design/) | for contributors |
+| [Installation guide](https://abroeders.github.io/pond-heatpump-price-planner/installation/) | step by step, including the switch-over from existing automations |
+| [Configuration](https://abroeders.github.io/pond-heatpump-price-planner/configuration/) | every link and option, and what leaving it out does |
+| [Price sensor for a day/night tariff](https://abroeders.github.io/pond-heatpump-price-planner/fixed-tariff/) | a template sensor for a normal and off-peak tariff, without a dynamic contract |
+| [Entities](https://abroeders.github.io/pond-heatpump-price-planner/entities/) | what every sensor, number, switch and attribute shows |
+| [How it works](https://abroeders.github.io/pond-heatpump-price-planner/how-it-works/) | model, learning, planning, safety, with formulas |
+| [COP, heat loss and thermal power](https://abroeders.github.io/pond-heatpump-price-planner/cop/) | both COP methods with formulas |
+| [Lovelace card](https://abroeders.github.io/pond-heatpump-price-planner/card/) | the built-in card: animated heat pump, thermostat with band, plan, figures |
+| [Dashboard examples](https://abroeders.github.io/pond-heatpump-price-planner/dashboard/) | standard cards: thermostat, entities, plan chart, history |
+| [Troubleshooting](https://abroeders.github.io/pond-heatpump-price-planner/troubleshooting/) | symptoms, causes, fixes |
+| [FAQ](https://abroeders.github.io/pond-heatpump-price-planner/faq/) | short answers |
+| [Architecture](https://abroeders.github.io/pond-heatpump-price-planner/architecture/) and [designs](https://github.com/abroeders/pond-heatpump-price-planner/tree/main/docs/design) | for contributors |
+
+## Support
+
+Pond Heat Pump Price Planner is free and built in spare time. If it keeps your pond warm for less, please
+consider buying me a coffee: your support lets me keep developing the integration, add new features and keep
+up with every Home Assistant release. Thank you!
+
+<a href="https://www.buymeacoffee.com/abroeders"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="50"></a>
 
 ## License
 
