@@ -1143,3 +1143,28 @@ flowchart TD
     L2 --> T
     C --> T
 ```
+
+## 9. Documentation site (#56)
+
+The Markdown in `docs/` is the single source: GitHub renders it as it is, and MkDocs (Material theme,
+`mkdocs.yml`) builds the site on GitHub Pages from it. `docs/hooks.py` changes three things while building:
+links to `design/…` point to GitHub (the designs are not on the site), GitHub's `#gh-light-mode-only` /
+`#gh-dark-mode-only` image fragments become Material's `#only-light` / `#only-dark`, and `brand/icon.svg` is
+added as logo and favicon. `docs/overrides/partials/header.html` is Material's header with a support button.
+
+Screenshots come from two scripts that never touch a real installation: `scripts/screenshot_card.py`
+renders the card bundle with example states, `scripts/demo_screenshots.py` starts a made-up Home Assistant
+from `scripts/demo/` and takes the Home Assistant screens.
+
+```mermaid
+flowchart LR
+    MD[docs/*.md] --> H[docs/hooks.py]
+    I[brand/icon.svg] --> H
+    H --> M[mkdocs build --strict]
+    O[overrides/partials/header.html] --> M
+    C[scripts/screenshot_card.py] --> P[docs/images/*.png]
+    D[scripts/demo_screenshots.py + scripts/demo/] --> P
+    P --> M
+    M --> S[site/]
+    S -->|.github/workflows/docs.yml on push to main| G[GitHub Pages]
+```

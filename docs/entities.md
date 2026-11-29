@@ -3,6 +3,8 @@
 All entities belong to one device per planner. Entity IDs are derived from the device name, e.g.
 `sensor.pond_mode` for a planner named "Pond". The keys below are the stable part of the unique ID.
 
+![The device page of a planner with its entities](images/ha-device.png)
+
 ## Thermostat
 
 | Key | Type | Meaning |
