@@ -48,7 +48,7 @@ entities:
 
 ## Plan chart (ApexCharts)
 
-Needs the [ApexCharts card](https://github.com/RomRider/apexcharts-card) from HACS. The chart shows the
+Needs the [ApexCharts card](https://github.com/RomRider/apexcharts-card) from the Marketplace or HACS. The chart shows the
 predicted pond temperature with the band, the planned mode as bars and the price.
 
 ```yaml

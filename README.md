@@ -42,7 +42,7 @@ at high power, with 1–2 starts a day and the pond within ±0.25 K.
 
 ## Requirements
 
-- Home Assistant 2026.3 or later, and HACS.
+- Home Assistant 2026.3 or later: the Marketplace from 2026.11 on, HACS before that.
 - A heat pump with a `climate` entity whose setpoint Home Assistant can change.
 - Sensors for the pond temperature, the outdoor temperature and the heat pump's power.
 - Recommended: a price sensor with today's and tomorrow's prices, and a weather entity.
@@ -53,9 +53,11 @@ them as described in [Configuration](https://abroeders.github.io/pond-heatpump-p
 
 ## Quick start
 
-1. **Add the repository.** HACS → ⋮ → *Custom repositories* →
-   `https://github.com/abroeders/pond-heatpump-price-planner`, type *Integration*.
-2. **Install.** Download *Pond Heat Pump Price Planner* and restart Home Assistant.
+1. **Add the repository.** *Settings → Marketplace → Add from link* → `abroeders/pond-heatpump-price-planner`,
+   type *Integration* (Home Assistant 2026.11 and later; before that: HACS → ⋮ → *Custom repositories*).
+
+   [![Open your Home Assistant instance and add a repository to the Marketplace.](https://my.home-assistant.io/badges/marketplace_repositories.svg)](https://my.home-assistant.io/redirect/marketplace_repositories/)
+2. **Install.** Open *Pond Heat Pump Price Planner*, **Install** (HACS: *Download*) and restart Home Assistant.
 3. **Add the integration.** *Settings → Devices & services → Add integration → Pond Heat Pump Price
    Planner*, then link your sensors.
 4. **First settings.** Set the target on the thermostat, and the band, pond volume and flow on the device page. Set the

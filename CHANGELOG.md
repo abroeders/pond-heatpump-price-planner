@@ -7,6 +7,11 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Changed
+
+- Installation guide: install from the Marketplace with *Add from link* (Home Assistant 2026.11 and
+  later), HACS for older versions (#59).
+
 ## [2026.11.9] - 2026-11-29
 
 ### Added

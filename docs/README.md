@@ -9,7 +9,7 @@ down, and plans every quarter hour of the next 24–36 hours: off, low power or 
 
 | Page | What |
 |---|---|
-| [Installation](installation.md) | HACS, adding the integration, linking the sensors, the switch-over from existing automations |
+| [Installation](installation.md) | the Marketplace or HACS, adding the integration, linking the sensors, the switch-over from existing automations |
 | [Configuration](configuration.md) | every link and option, with its default and what leaving it out does |
 | [Day/night tariff](fixed-tariff.md) | a price sensor for a normal and off-peak tariff, without a dynamic contract |
 | [Entities](entities.md) | what every sensor, number, switch and attribute shows |
