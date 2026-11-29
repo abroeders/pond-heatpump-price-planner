@@ -7,8 +7,8 @@ to set it up and one week of dry run before you let it control the heat pump.
 
 **Requirements**
 
-- Home Assistant 2026.3 or later.
-- HACS installed.
+- Home Assistant 2026.3 or later. From 2026.11 on, the integration is installed from Home Assistant's own
+  Marketplace; on older versions with HACS.
 - An air-to-water heat pump that Home Assistant can control through a `climate` entity whose setpoint
   you can change. The planner is in use with a W'eau pond heat pump; the default setpoint offsets are
   measured on it.
@@ -31,7 +31,22 @@ to set it up and one week of dry run before you let it control the heat pump.
 A pond temperature from a sensor in the water (or in the filter) works best. A sensor that reads the air
 temperature near the pond does not work.
 
-## 2. Install through HACS
+## 2. Install
+
+### From the Marketplace (Home Assistant 2026.11 and later)
+
+[![Open your Home Assistant instance and add a repository to the Marketplace.](https://my.home-assistant.io/badges/marketplace_repositories.svg)](https://my.home-assistant.io/redirect/marketplace_repositories/)
+
+1. *Settings → Marketplace*, upper right **Add from link** (the button above opens it).
+2. Under *GitHub link* enter `abroeders/pond-heatpump-price-planner` and select **Add**; if asked for the
+   type, choose *Integration* and select **Add** again.
+3. Open **Pond Heat Pump Price Planner** and select **Install**, check the version, **Install**.
+4. Restart Home Assistant (*Settings → System → Restart*).
+
+The Marketplace needs a GitHub account connected to it (it asks for one the first time). The repository is
+not in the Marketplace's own catalog, which is why it is added from its link.
+
+### With HACS (Home Assistant 2026.3 to 2026.10)
 
 1. **HACS → ⋮ (top right) → Custom repositories.**
    - Repository: `https://github.com/abroeders/pond-heatpump-price-planner`
@@ -39,6 +54,11 @@ temperature near the pond does not work.
    - Choose *Add*.
 2. Search for **Pond Heat Pump Price Planner** in HACS and choose *Download*.
 3. Restart Home Assistant (*Settings → System → Restart*).
+
+### Updates
+
+The Marketplace (or HACS) shows a new version under *Settings → Updates*; install it and restart Home
+Assistant.
 
 ## 3. Add the integration
 
