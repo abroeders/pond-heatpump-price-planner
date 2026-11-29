@@ -1,0 +1,177 @@
+# only what the demo needs; default_config would also start ffmpeg, bluetooth, …
+frontend:
+config:
+history:
+logbook:
+search:
+sun:
+
+homeassistant:
+  name: Demo home
+  unit_system: metric
+  time_zone: Europe/Amsterdam
+  latitude: 52.1
+  longitude: 5.3
+  elevation: 0
+  country: NL
+  language: en
+  currency: EUR
+
+input_number:
+  pond_temperature:
+    name: Pond temperature
+    min: -10
+    max: 40
+    step: 0.1
+    unit_of_measurement: "°C"
+    mode: box
+    initial: 12.1
+  heat_pump_inlet_temperature:
+    name: Heat pump inlet temperature
+    min: -10
+    max: 40
+    step: 0.1
+    unit_of_measurement: "°C"
+    mode: box
+    initial: 12.3
+  heat_pump_outlet_temperature:
+    name: Heat pump outlet temperature
+    min: -10
+    max: 60
+    step: 0.1
+    unit_of_measurement: "°C"
+    mode: box
+    initial: 14.6
+  outdoor_temperature:
+    name: Outdoor temperature
+    min: -40
+    max: 60
+    step: 0.1
+    unit_of_measurement: "°C"
+    mode: box
+    initial: 8.4
+  heat_pump_power:
+    name: Heat pump power
+    min: 0
+    max: 5000
+    step: 1
+    unit_of_measurement: W
+    mode: box
+    initial: 780
+  solar_power:
+    name: Solar power
+    min: 0
+    max: 10000
+    step: 1
+    unit_of_measurement: W
+    mode: box
+    initial: 1900
+
+input_boolean:
+  heat_pump_heater:
+    name: Heat pump heater
+
+# the heat pump: a thermostat that switches the heater helper from the pond temperature
+climate:
+  - platform: generic_thermostat
+    name: Heat pump
+    unique_id: demo_heat_pump
+    heater: input_boolean.heat_pump_heater
+    target_sensor: sensor.pond_temperature
+    min_temp: 5
+    max_temp: 28
+    target_temp: 15
+    initial_hvac_mode: heat
+    precision: 0.1
+    target_temp_step: 0.5
+
+template:
+  - sensor:
+      - name: Pond temperature
+        unique_id: demo_pond_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        state: "{{ states('input_number.pond_temperature') | float(0) }}"
+      - name: Heat pump inlet temperature
+        unique_id: demo_heat_pump_inlet_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        state: "{{ states('input_number.heat_pump_inlet_temperature') | float(0) }}"
+      - name: Heat pump outlet temperature
+        unique_id: demo_heat_pump_outlet_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        state: "{{ states('input_number.heat_pump_outlet_temperature') | float(0) }}"
+      - name: Outdoor temperature
+        unique_id: demo_outdoor_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        state: "{{ states('input_number.outdoor_temperature') | float(0) }}"
+      - name: Heat pump power
+        unique_id: demo_heat_pump_power
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        state: "{{ states('input_number.heat_pump_power') | float(0) }}"
+      - name: Solar power
+        unique_id: demo_solar_power
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        state: "{{ states('input_number.solar_power') | float(0) }}"
+      # a day curve with a morning and an evening peak and a dip at midday, in EUR/kWh per quarter hour from
+      # midnight (96 values): the plain lists today and tomorrow, a format the planner recognises
+      - name: Electricity price
+        unique_id: demo_electricity_price
+        unit_of_measurement: EUR/kWh
+        state: >-
+          {% set h = now().hour + now().minute // 15 / 4 %}
+          {{ ((0.24 + 0.09 * e ** (0 - ((h - 8) / 2) ** 2) + 0.15 * e ** (0 - ((h - 19) / 2.5) ** 2)
+            - 0.13 * e ** (0 - ((h - 13.5) / 3) ** 2)) * (0.9 + 0.03 * now().weekday())) | round(4) }}
+        attributes:
+          today: >-
+            {% set k = 0.9 + 0.03 * now().weekday() %}
+            {% set ns = namespace(v=[]) %}
+            {% for i in range(96) %}
+              {% set h = i / 4 %}
+              {% set ns.v = ns.v + [((0.24 + 0.09 * e ** (0 - ((h - 8) / 2) ** 2) + 0.15 * e ** (0 - ((h - 19) / 2.5) ** 2)
+                - 0.13 * e ** (0 - ((h - 13.5) / 3) ** 2)) * k) | round(4)] %}
+            {% endfor %}
+            {{ ns.v }}
+          tomorrow: >-
+            {% set k = 0.9 + 0.03 * ((now().weekday() + 1) % 7) %}
+            {% set ns = namespace(v=[]) %}
+            {% for i in range(96) %}
+              {% set h = i / 4 %}
+              {% set ns.v = ns.v + [((0.24 + 0.09 * e ** (0 - ((h - 8) / 2) ** 2) + 0.15 * e ** (0 - ((h - 19) / 2.5) ** 2)
+                - 0.13 * e ** (0 - ((h - 13.5) / 3) ** 2)) * k) | round(4)] %}
+            {% endfor %}
+            {{ ns.v }}
+  - binary_sensor:
+      - name: Heat pump circulation
+        unique_id: demo_heat_pump_circulation
+        state: "{{ states('sensor.heat_pump_power') | float(0) > 50 }}"
+  - weather:
+      - name: Home weather
+        unique_id: demo_home_weather
+        condition_template: partlycloudy
+        temperature_template: "{{ states('sensor.outdoor_temperature') | float(0) }}"
+        temperature_unit: "°C"
+        humidity_template: 78
+        # hourly forecast: a day curve around the outdoor temperature, 48 hours ahead
+        forecast_hourly_template: >-
+          {% set start = now().replace(minute=0, second=0, microsecond=0) %}
+          {% set ns = namespace(v=[]) %}
+          {% for i in range(48) %}
+            {% set t = start + timedelta(hours=i) %}
+            {% set ns.v = ns.v + [{
+              "datetime": t.isoformat(),
+              "condition": "partlycloudy",
+              "temperature": (8 + 4 * sin((t.hour - 9) / 24 * 2 * pi)) | round(1)
+            }] %}
+          {% endfor %}
+          {{ ns.v }}
