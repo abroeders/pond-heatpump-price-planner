@@ -25,12 +25,13 @@ from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN
 from .core.preset import NoPreset, PresetStrategy
-from .core.safety import Decision, MismatchTracker
+from .core.safety import Decision, MismatchTracker, ShortfallTracker
 from .core.setpoint import SetpointStrategy
 
 _LOGGER = logging.getLogger(__name__)
 
 ISSUE_NOT_FOLLOWING = "heat_pump_not_following"
+ISSUE_UNDERPOWERED = "heat_pump_underpowered"
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,7 @@ class HeatPumpController:
         climate_entity: str,
         strategy: SetpointStrategy,
         mismatch: MismatchTracker | None = None,
+        shortfall: ShortfallTracker | None = None,
         presets: PresetStrategy | None = None,
     ) -> None:
         self.hass = hass
@@ -59,7 +61,9 @@ class HeatPumpController:
         self.strategy = strategy
         self.presets = presets or NoPreset()
         self.mismatch = mismatch or MismatchTracker()
+        self.shortfall = shortfall or ShortfallTracker()
         self.repair_raised = False
+        self.power_repair_raised = False
 
     def _climate(self):
         state = self.hass.states.get(self.climate_entity)
@@ -103,6 +107,7 @@ class HeatPumpController:
         if state.state == HVACMode.OFF:
             return ApplyResult(setpoint, False, "heat_pump_off", preset)
         self.mismatch.applied(decision.mode, now)
+        self.shortfall.applied(decision.mode, now)
         preset_sent = await self.async_set_preset(preset)
         current = state.attributes.get(ATTR_TEMPERATURE)
         if current is not None and float(current) == setpoint:
@@ -161,3 +166,22 @@ class HeatPumpController:
             ir.async_delete_issue(self.hass, DOMAIN, f"{ISSUE_NOT_FOLLOWING}_{self.entry_id}")
             self.repair_raised = False
         return mismatch
+
+    def check_power(self, measured_mode: str | None, now: float) -> bool:
+        """Track high or boost on low power; raise or clear the repair issue. Returns the shortfall."""
+        shortfall, repair = self.shortfall.observe(measured_mode, now)
+        if repair and not self.power_repair_raised:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                f"{ISSUE_UNDERPOWERED}_{self.entry_id}",
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_UNDERPOWERED,
+                translation_placeholders={"entity": self.climate_entity},
+            )
+            self.power_repair_raised = True
+        elif not shortfall and self.power_repair_raised:
+            ir.async_delete_issue(self.hass, DOMAIN, f"{ISSUE_UNDERPOWERED}_{self.entry_id}")
+            self.power_repair_raised = False
+        return shortfall

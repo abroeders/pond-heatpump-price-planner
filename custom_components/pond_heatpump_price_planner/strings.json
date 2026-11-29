@@ -313,6 +313,10 @@
     "heat_pump_not_following": {
       "title": "Heat pump does not follow the planner",
       "description": "{entity} has not followed the mode set by the planner for two hours. Check that the heat pump is on, that no other automation changes its setpoint, and that the setpoint offsets in the options suit this heat pump."
+    },
+    "heat_pump_underpowered": {
+      "title": "Heat pump stays on low power",
+      "description": "{entity} has stayed on low power for two hours while the planner asked for high power. Check that the heat pump is not limited by another setting and that the high setpoint offset in the options is large enough for this heat pump."
     }
   }
 }

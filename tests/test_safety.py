@@ -9,8 +9,9 @@ from core.safety import (
     Decision,
     MismatchTracker,
     SafetyGuard,
+    ShortfallTracker,
 )
-from core.setpoint import OffsetSetpoint
+from core.setpoint import FilteredBase, OffsetSetpoint
 
 
 def decide(guard, pond, plan_mode="off", **kw):
@@ -145,3 +146,80 @@ def test_boost_setpoint_uses_its_own_offset_and_the_start_offset():
     assert s.setpoint("boost", 14.0, 14.0, 7, 35, 1) == 15.0
     assert s.setpoint("boost", 14.0, 14.0, 7, 35, 1, running=False) == 16.0
     assert OffsetSetpoint({"boost": 2}).setpoint("boost", 14.0, 14.0, 7, 35, 1) == 16.0
+
+
+def feed(base, readings):
+    for t, value in readings:
+        base.add(t, value)
+
+
+def test_filtered_base_ignores_a_flipping_reading():
+    b = FilteredBase()
+    # 14 for 60 % and 15 for 40 % of every 5 minutes: mean 14.4
+    readings = [(i * 300 + off, v) for i in range(6) for off, v in ((0, 14), (180, 15))]
+    feed(b, readings)
+    assert b.base(1800, 1.0) == 14.0
+    feed(b, [(1800, 14), (1980, 15), (2100, 14), (2280, 15)])
+    assert b.base(2400, 1.0) == 14.0
+
+
+def test_filtered_base_follows_a_steady_rise_once():
+    b = FilteredBase()
+    b.add(0, 14.0)
+    assert b.base(1000, 1.0) == 14.0
+    b.add(1000, 15.3)
+    assert b.base(1200, 1.0) == 14.0  # mean is still below 14.7
+    assert b.base(2000, 1.0) == 15.0
+    assert b.base(2100, 1.0) == 15.0
+
+
+def test_filtered_base_uses_the_last_reading_with_little_data():
+    b = FilteredBase()
+    assert b.mean(0) is None and b.base(0, 1.0) is None
+    feed(b, [(0, 14.0), (100, 15.0)])
+    assert b.mean(200) == 15.0
+    assert b.base(200, 1.0) == 15.0
+
+
+def test_filtered_base_rounds_to_half_steps():
+    b = FilteredBase()
+    b.add(0, 14.0)
+    assert b.base(600, 0.5) == 14.0
+    b.add(700, 14.6)
+    assert b.base(1000, 0.5) == 14.0  # mean 14.2: within half a step plus hysteresis
+    assert b.base(1600, 0.5) == 14.5
+
+
+def test_shortfall_needs_the_settle_time_and_two_observations():
+    s = ShortfallTracker()
+    s.applied("high", 0)
+    assert s.observe("low", 600) == (False, False)  # still settling
+    assert s.observe("low", 1200) == (False, False)  # first observation
+    assert s.observe("low", 2100) == (True, False)
+    assert s.since == 2100
+    assert s.observe("high", 3000) == (False, False)  # reaches high power: over
+    assert s.since is None
+
+
+def test_shortfall_counts_boost_but_not_off_or_low_mode():
+    s = ShortfallTracker()
+    s.applied("boost", 0)
+    s.observe("low", 1300)
+    assert s.observe("low", 2200) == (True, False)
+    assert s.observe("off", 3100) == (False, False)  # defrosting or stopped: not a shortfall
+    s.applied("low", 3200)
+    assert s.observe("low", 9000) == (False, False)
+    s.applied("high", 9100)
+    s.observe("low", 11000)
+    assert s.observe("low", 11900) == (True, False)
+    s.applied("low", 12000)  # changing the mode resets
+    assert s.since is None and s.observe("low", 20000) == (False, False)
+
+
+def test_shortfall_raises_a_repair_after_two_hours():
+    s = ShortfallTracker()
+    s.applied("high", 0)
+    s.observe("low", 1200)
+    assert s.observe("low", 2000) == (True, False)
+    assert s.observe("low", 2000 + 7199) == (True, False)
+    assert s.observe("low", 2000 + 7200) == (True, True)
