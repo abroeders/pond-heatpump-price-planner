@@ -87,6 +87,7 @@ The integration is split in two layers:
 | Open/closed + **Strategy** | `Planner` protocol, `DynamicProgrammingPlanner` | another optimiser can replace it without touching callers (the tuning takes any `Planner`) |
 | **Strategy** | `SetpointStrategy` protocol, `OffsetSetpoint` | another heat pump can be controlled differently without touching the controller |
 | **Strategy** + **Null object** | `PresetStrategy` protocol, `CapacityPreset`, `NoPreset` | the preset per mode is a separate decision; without presets the controller needs no special case |
+| Single responsibility | `FilteredBase` smooths the inlet, `ShortfallTracker` watches the power; `OffsetSetpoint` stays unaware of both | the setpoint strategy takes a plain base temperature; filtering and detection are tested without Home Assistant |
 | Single responsibility | `SafetyGuard` decides, `OffsetSetpoint` translates, `HeatPumpController` sends and watches | decisions are tested without Home Assistant |
 | Separation of cost and optimisation | `EnergyCosts` computes € per quarter and mode (solar surplus, feed-in, surcharge); the planner only minimises | solar, feed-in and surcharge change no planner code |
 
@@ -610,6 +611,14 @@ classDiagram
         +dict offsets  off, low, high, boost, start
         +setpoint(mode, inlet, pond, min_temp, max_temp, step, running) float
     }
+    class FilteredBase {
+        +float window_s
+        +float min_s
+        +float hysteresis
+        +add(t, value)
+        +mean(now) Optional~float~
+        +base(now, step) Optional~float~
+    }
     class PresetStrategy {
         <<interface>>
         +preset(mode) Optional~str~
@@ -628,6 +637,14 @@ classDiagram
         +applied(mode, now)
         +observe(measured, now) tuple
     }
+    class ShortfallTracker {
+        +float settle
+        +int count
+        +float repair_after
+        +Optional~float~ since
+        +applied(mode, now)
+        +observe(measured, now) tuple
+    }
     class HeatPumpController {
         +str climate_entity
         +setpoint_for(decision, inlet, pond, running) Optional~float~
@@ -635,6 +652,7 @@ classDiagram
         +async_set_preset(preset) bool
         +async_release()
         +check_following(measured_mode, now) bool
+        +check_power(measured_mode, now) bool
     }
     class ApplyResult {
         +Optional~float~ setpoint
@@ -650,6 +668,7 @@ classDiagram
     HeatPumpController o-- SetpointStrategy
     HeatPumpController o-- PresetStrategy
     HeatPumpController o-- MismatchTracker
+    HeatPumpController o-- ShortfallTracker
     HeatPumpController ..> ApplyResult : returns
     HeatPumpController ..> Decision : applies
 ```
@@ -706,6 +725,10 @@ sequenceDiagram
     opt no follow for 2 h
         Ctl->>IR: create repair issue
     end
+    Co->>Ctl: check_power(measured mode, now)
+    opt high or boost on low power for 2 h
+        Ctl->>IR: create repair issue (heat_pump_underpowered)
+    end
 ```
 
 ### 6.4 Starting a stopped heat pump (#24)
@@ -726,6 +749,47 @@ stateDiagram-v2
     end note
 ```
 
+### 6.5 Stable high power (#54)
+
+Design: [`design/2026-11-29-stable-high-power.md`](design/2026-11-29-stable-high-power.md).
+
+The setpoint is built on a filtered inlet temperature, so a sensor that flips between two whole degrees does
+not change the setpoint, and a high block reaches a full offset.
+
+```mermaid
+sequenceDiagram
+    participant HA as inlet sensor
+    participant Co as PlannerCoordinator
+    participant FB as FilteredBase
+    participant Ctl as HeatPumpController
+    participant HP as climate entity
+    HA->>Co: state change (_on_state)
+    Co->>FB: add(t, value)
+    Co->>FB: base(now, climate step)
+    FB-->>Co: base (kept unless the mean moved ≥ step/2 + 0.2)
+    alt base unchanged
+        Note over Co: nothing is sent
+    else base changed and control is on
+        Co->>Ctl: async_apply(decision, base, pond, control, now, running)
+        opt setpoint differs
+            Ctl->>HP: climate.set_temperature
+        end
+    end
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> NoShortfall
+    NoShortfall --> Settling: high or boost applied
+    Settling --> Watching: settle time passed (20 min)
+    Watching --> Watching: measured low (count < 2)
+    Watching --> Shortfall: measured low twice in a row
+    Watching --> NoShortfall: measured off or high, or mode changed
+    Shortfall --> Repair: shortfall for 2 h (repair issue)
+    Shortfall --> NoShortfall: measured off or high, or mode changed
+    Repair --> NoShortfall: measured off or high, or mode changed (issue cleared)
+```
+
 ## 7. Home Assistant layer (#5)
 
 Design: [`design/2026-11-17-entities-and-configuration.md`](design/2026-11-17-entities-and-configuration.md).
@@ -743,6 +807,7 @@ classDiagram
         +Learner learner
         +SafetyGuard guard
         +HeatPumpController controller
+        +FilteredBase inlet_base
         +PowerIntegrator power
         +FlowAccumulator flow
         +PredictionTracker tracker
@@ -760,6 +825,8 @@ classDiagram
         +Plan plan
         +Decision decision
         +ApplyResult applied
+        +bool shortfall
+        +float shortfall_since
         +CopResult cop
         +float heat_loss_w_per_k
         +float thermal_power_w
@@ -863,7 +930,7 @@ sequenceDiagram
     Co->>G: decide
     G-->>Co: Decision
     Co->>C: async_apply (dry run when control is off)
-    Co->>Co: check_following, predict +4 h
+    Co->>Co: check_following, check_power, predict +4 h
     Co->>E: async_set_updated_data
 ```
 

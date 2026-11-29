@@ -139,6 +139,8 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
             "apply_result": _apply_result(c),
             "apply_result_text": c.texts.attribute_text("mode", "apply_result", _apply_result(c)),
             "mismatch": _d(c).mismatch,
+            "shortfall": _d(c).shortfall,
+            "shortfall_since": _ts(_d(c).shortfall_since),
             "price_status": _d(c).price_status,
             "price_status_text": c.texts.attribute_text("mode", "price_status", _d(c).price_status),
             "language": c.options[OPT_LANGUAGE],

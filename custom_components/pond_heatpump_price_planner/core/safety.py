@@ -116,3 +116,41 @@ class MismatchTracker:
         if self.since is None:
             self.since = now
         return True, now - self.since >= self.repair_after - self.grace
+
+
+@dataclass
+class ShortfallTracker:
+    """Notices high or boost that runs on low power. See docs/design/2026-11-29-stable-high-power.md §4."""
+
+    settle: float = 1200.0  # s after applying before a shortfall counts
+    count: int = 2  # observations in a row
+    repair_after: float = 7200.0  # s before a repair issue is raised
+    since: float | None = None  # when the current shortfall started
+    applied_at: float | None = None
+    expected: str | None = None
+    seen: int = 0
+
+    def applied(self, mode: str, now: float) -> None:
+        if mode != self.expected:
+            self.expected = mode
+            self.applied_at = now
+            self.since = None
+            self.seen = 0
+
+    def observe(self, measured: str | None, now: float) -> tuple[bool, bool]:
+        """Returns (shortfall, raise repair)."""
+        if (
+            self.expected not in ("high", "boost")
+            or measured != "low"
+            or self.applied_at is None
+            or now - self.applied_at < self.settle
+        ):
+            self.seen = 0
+            self.since = None
+            return False, False
+        self.seen += 1
+        if self.seen < self.count:
+            return False, False
+        if self.since is None:
+            self.since = now
+        return True, now - self.since >= self.repair_after

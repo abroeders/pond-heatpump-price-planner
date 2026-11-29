@@ -313,6 +313,10 @@
     "heat_pump_not_following": {
       "title": "Warmtepomp volgt de planner niet",
       "description": "{entity} volgt al twee uur niet de stand die de planner instelt. Controleer of de warmtepomp aan staat, of geen andere automatisering het setpoint verandert, en of de setpoint-offsets in de opties bij deze warmtepomp passen."
+    },
+    "heat_pump_underpowered": {
+      "title": "Warmtepomp blijft op laag vermogen",
+      "description": "{entity} blijft al twee uur op laag vermogen terwijl de planner hoog vermogen vraagt. Controleer of de warmtepomp niet door een andere instelling wordt beperkt en of de hoog-offset in de opties groot genoeg is voor deze warmtepomp."
     }
   }
 }

@@ -357,3 +357,80 @@ async def test_quarters_on_the_capacity_preset_show_as_boost(hass: HomeAssistant
     await hass.async_block_till_done()
     history = state(hass, "sensor", "mode").attributes["pond_history"]
     assert [p["mode"] for p in history] == ["boost", "high"]
+
+
+async def control_on(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    hass.data["_entry_id"] = entry.entry_id
+    switch = state(hass, "switch", "control")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch.entity_id}, blocking=True)
+    await entry.runtime_data.async_replan()
+    await hass.async_block_till_done()
+
+
+async def test_flipping_inlet_does_not_send_a_new_setpoint_but_a_base_change_does(
+    hass: HomeAssistant, pond_states
+) -> None:
+    import time
+
+    from custom_components.pond_heatpump_price_planner.core.setpoint import FilteredBase
+
+    from .conftest import INLET, POND, POWER
+
+    sensor = {"device_class": "temperature", "unit_of_measurement": "°C"}
+    hass.states.async_set(POND, "14.6", sensor)
+    hass.states.async_set(POWER, "380", {"device_class": "power", "unit_of_measurement": "W"})
+    entry = await setup(hass)
+    calls = async_mock_service(hass, "climate", "set_temperature")
+    await control_on(hass, entry)
+    coordinator = entry.runtime_data
+    sent = len(calls)
+    assert sent and calls[-1].data["temperature"] in (15, 16)  # inlet 15 + low or high offset
+
+    # an inlet that has been 15 for a quarter of an hour and flips to 14 for a moment
+    coordinator.inlet_base = FilteredBase()
+    coordinator.inlet_base.add(time.time() - 900, 15.0)
+    for value in ("14", "15", "14", "15"):
+        hass.states.async_set(INLET, value, sensor)
+        await hass.async_block_till_done()
+    assert len(calls) == sent
+
+    # an inlet that has really dropped
+    coordinator.inlet_base = FilteredBase()
+    coordinator.inlet_base.add(time.time() - 900, 10.0)
+    hass.states.async_set(INLET, "10", sensor)
+    await hass.async_block_till_done()
+    assert len(calls) == sent + 1
+    assert calls[-1].data["temperature"] in (10, 11, 12)  # inlet 10 + low, high or start offset
+
+
+async def test_shortfall_attribute_and_repair_issue_show_and_clear(hass: HomeAssistant, pond_states) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    from .conftest import POND, POWER
+
+    hass.states.async_set(POND, "14.3", {"device_class": "temperature", "unit_of_measurement": "°C"})
+    hass.states.async_set(POWER, "380", {"device_class": "power", "unit_of_measurement": "W"})
+    entry = await setup(hass)
+    async_mock_service(hass, "climate", "set_temperature")
+    shortfall = entry.runtime_data.controller.shortfall
+    shortfall.settle = 0.0
+    shortfall.repair_after = 0.0
+    issue_id = f"heat_pump_underpowered_{entry.entry_id}"
+    await control_on(hass, entry)
+    assert entry.runtime_data.data.decision.mode == "high"  # far below the band
+    assert state(hass, "sensor", "mode").attributes["shortfall"] is False
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+    await entry.runtime_data.async_replan()  # second low observation on high
+    await hass.async_block_till_done()
+    attributes = state(hass, "sensor", "mode").attributes
+    assert attributes["shortfall"] is True and attributes["shortfall_since"] is not None
+    assert state(hass, "climate", "thermostat").attributes["shortfall"] is True
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
+    hass.states.async_set(POWER, "1000", {"device_class": "power", "unit_of_measurement": "W"})
+    await entry.runtime_data.async_replan()
+    await hass.async_block_till_done()
+    attributes = state(hass, "sensor", "mode").attributes
+    assert attributes["shortfall"] is False and attributes["shortfall_since"] is None
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
