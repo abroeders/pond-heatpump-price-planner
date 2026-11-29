@@ -11,6 +11,11 @@ The built-in card looks like this; see [Lovelace card](card.md):
 
 ![The built-in card](images/card-wide.png)
 
+A dashboard with the built-in card and Home Assistant's thermostat card:
+
+![A dashboard with the card and a thermostat card](images/dashboard-light.png#gh-light-mode-only)
+![A dashboard with the card and a thermostat card](images/dashboard-dark.png#gh-dark-mode-only)
+
 ## Thermostat card
 
 ```yaml

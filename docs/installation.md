@@ -45,7 +45,11 @@ temperature near the pond does not work.
 *Settings → Devices & services → Add integration → Pond Heat Pump Price Planner.* The setup has four
 steps. Only the first one is required; you can add the others later with *Reconfigure*.
 
+![Searching for the integration in the Add integration dialog](images/ha-install-search.png)
+
 ### Step 1: pond and heat pump (required)
+
+![Step 1 of the setup: pond and heat pump](images/ha-install-user.png)
 
 | Field | Pick | Without it |
 |---|---|---|
@@ -57,6 +61,8 @@ steps. Only the first one is required; you can add the others later with *Reconf
 | Outdoor temperature | an outdoor sensor near the pond | required |
 
 ### Step 2: prices and weather (optional)
+
+![Step 2 of the setup: prices and weather](images/ha-install-prices.png)
 
 | Field | Pick | Without it |
 |---|---|---|
@@ -72,6 +78,8 @@ see [Price sensor for a day/night tariff](fixed-tariff.md).
 
 ### Step 3: solar power (optional)
 
+![Step 3 of the setup: solar power](images/ha-install-solar.png)
+
 | Field | Pick | Without it |
 |---|---|---|
 | Solar surplus sensor | PV power, grid export, or net grid power | every quarter is charged at the purchase price |
@@ -82,6 +90,8 @@ With net metering (feed-in worth the same as purchase), solar does not change th
 step empty until net metering ends.
 
 ### Step 4: COP (optional)
+
+![Step 4 of the setup: COP](images/ha-install-cop.png)
 
 | Field | Pick | Without it |
 |---|---|---|
