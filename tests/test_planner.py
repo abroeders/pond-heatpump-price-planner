@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from core.costs import EnergyCosts
 from core.model import ModelParams
-from core.planner import DynamicProgrammingPlanner, PlanRequest
+from core.planner import DynamicProgrammingPlanner, PlanRequest, _preset_change
 
 N = 144
 
@@ -112,7 +112,64 @@ def test_empty_request_raises():
 def test_boost_only_when_allowed():
     cold = plan([0.30] * N, outdoor=-8.0, pond=14.6)
     assert "boost" not in cold.modes
-    assert "boost" not in plan([0.30] * N, outdoor=-8.0, pond=14.6, allow_boost=True, allow_high=False).modes
+    assert (
+        "boost" not in plan([0.30] * N, outdoor=-8.0, pond=14.6, allow_capacity=True, allow_high=False).modes
+    )
+
+
+def test_no_capacity_modes_without_allow_capacity():
+    price = block_price()
+    for outdoor in (-8.0, 5.0):
+        p = plan(price, outdoor=outdoor, pond=14.6)
+        assert not {"boost", "boost_low"} & set(p.modes)
+
+
+def test_boost_low_is_never_chosen_with_default_parameters():
+    # dominated by low: same power, lower gain
+    rng = np.random.default_rng(7)
+    price = list(0.30 + 0.3 * rng.random(N))
+    for outdoor in (-4.0, 5.0, 10.0):
+        assert "boost_low" not in plan(price, outdoor=outdoor, allow_capacity=True).modes
+
+
+BETTER_BOOST_LOW = ModelParams(
+    power={"off": 0.005, "low": 0.39, "high": 0.90, "boost": 1.10, "boost_low": 0.39},
+    gain={"off": 0.0, "low": 0.30, "high": 0.21, "boost": 0.19, "boost_low": 0.36},
+)
+
+
+def test_boost_low_is_chosen_when_it_is_cheaper_per_kelvin():
+    p = plan(block_price(), params=BETTER_BOOST_LOW, allow_capacity=True)
+    assert "boost_low" in p.modes
+    assert "low" not in p.modes
+    assert min(p.temps) >= 14.75
+
+
+def test_boost_low_does_not_depend_on_allow_high():
+    p = plan(block_price(), params=BETTER_BOOST_LOW, allow_capacity=True, allow_high=False)
+    assert "boost_low" in p.modes and "boost" not in p.modes and "high" not in p.modes
+
+
+def test_preset_penalty_applies_to_low_and_boost_low_but_not_between_boost_low_and_boost():
+    for prev, mode, expected in (
+        ("low", "boost_low", True),
+        ("boost_low", "high", True),
+        ("high", "boost_low", True),
+        ("low", "boost", True),
+        ("boost", "high", True),
+        ("boost_low", "boost", False),
+        ("boost", "boost_low", False),
+        ("low", "high", False),
+        ("off", "boost_low", False),
+        ("boost_low", "off", False),
+    ):
+        assert _preset_change(prev, mode) is expected, (prev, mode)
+
+
+def test_start_straight_into_boost_low_is_allowed_with_the_start_factor():
+    p = plan([0.30] * 8, params=BETTER_BOOST_LOW, allow_capacity=True, pond=14.9, outdoor=5.0)
+    assert p.modes[0] == "boost_low"
+    assert p.starts == 1
 
 
 def test_boost_when_high_cannot_keep_the_pond_in_the_band():
@@ -122,18 +179,18 @@ def test_boost_when_high_cannot_keep_the_pond_in_the_band():
         gain={"off": 0.0, "low": 0.30, "high": 0.21, "boost": 0.30},
     )
     without = plan([0.30] * N, outdoor=-8.0, params=params)
-    with_boost = plan([0.30] * N, outdoor=-8.0, params=params, allow_boost=True)
+    with_boost = plan([0.30] * N, outdoor=-8.0, params=params, allow_capacity=True)
     assert min(without.temps) < 14.75
     assert "boost" in with_boost.modes
     assert min(with_boost.temps) >= 14.75
 
 
 def test_no_boost_when_high_is_enough():
-    p = plan([0.30] * N, outdoor=8.0, allow_boost=True)
+    p = plan([0.30] * N, outdoor=8.0, allow_capacity=True)
     assert "boost" not in p.modes
 
 
-def test_preset_penalty_limits_switching_between_high_and_boost():
+def test_preset_penalty_limits_switching_between_presets():
     rng = np.random.default_rng(5)
     price = list(0.30 + 0.2 * rng.random(N))
     params = ModelParams(
@@ -143,9 +200,9 @@ def test_preset_penalty_limits_switching_between_high_and_boost():
 
     def changes(p):
         pairs = zip(p.modes, p.modes[1:], strict=False)
-        return sum("boost" in (a, b) and a != b and "off" not in (a, b) for a, b in pairs)
+        return sum(_preset_change(a, b) for a, b in pairs)
 
-    free = plan(price, outdoor=-8.0, params=params, allow_boost=True, preset_penalty=0.0)
-    costly = plan(price, outdoor=-8.0, params=params, allow_boost=True, preset_penalty=1.0)
+    free = plan(price, outdoor=-8.0, params=params, allow_capacity=True, preset_penalty=0.0)
+    costly = plan(price, outdoor=-8.0, params=params, allow_capacity=True, preset_penalty=1.0)
     assert changes(costly) <= changes(free)
     assert changes(costly) <= 2

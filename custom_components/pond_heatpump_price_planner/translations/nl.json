@@ -105,6 +105,7 @@
           "offset_low": "Setpoint-offset laag",
           "offset_high": "Setpoint-offset hoog",
           "offset_boost": "Setpoint-offset boost",
+          "offset_boost_low": "Setpoint-offset boost laag",
           "offset_start": "Setpoint-offset om te starten",
           "low_w": "Vermogensgrens uit/laag",
           "high_w": "Vermogensgrens laag/hoog",
@@ -126,6 +127,7 @@
           "offset_low": "Setpoint = afgeronde inlaattemperatuur + offset van de stand.",
           "offset_start": "Voor de verwarmende standen zolang de warmtepomp niet draait: een stilstaande warmtepomp start vaak pas bij een hoger setpoint. Terug naar de offset van de stand zodra het vermogen de drempel uit/laag haalt.",
           "offset_boost": "Setpoint-offset van de stand boost (op de capaciteitspreset).",
+          "offset_boost_low": "Setpoint-offset van de stand boost laag (laag vermogen op de capaciteitspreset).",
           "cop_inlet": "Inlaat van de flow-methode. De vijversensor is nauwkeuriger als de warmtepomp hele graden meldt.",
           "cop_outlet_correction": "Wordt bij de uitlaattemperatuur opgeteld. Leeg laten om hem te leren terwijl de warmtepomp uit staat en het water stroomt (de uitlaat hoort dan de vijvertemperatuur te geven).",
           "language": "Taal van de entiteitsnamen, de toelichtende attributen en de kaart. Automatisch volgt Home Assistant. Schermen die Home Assistant zelf tekent blijven in je profieltaal.",
@@ -186,7 +188,8 @@
           "off": "Uit",
           "low": "Laag",
           "high": "Hoog",
-          "boost": "Boost"
+          "boost": "Boost",
+          "boost_low": "Boost laag"
         },
         "state_attributes": {
           "reason": {
@@ -263,6 +266,9 @@
       },
       "heating_rate_boost": {
         "name": "Opwarmsnelheid boost"
+      },
+      "heating_rate_boost_low": {
+        "name": "Opwarmsnelheid boost laag"
       },
       "prediction_error": {
         "name": "Voorspelfout"

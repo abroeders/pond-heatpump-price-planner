@@ -8,6 +8,7 @@ from core.cop import (
     CopResult,
     FlowAccumulator,
     LossFit,
+    backfill_bucket_presets,
     capacity_kwh_per_k,
     combine,
     cop_flow,
@@ -18,7 +19,7 @@ from core.cop import (
     outlet_offset,
     thermal_power_w,
 )
-from core.learning import hourly
+from core.learning import Hour, hourly
 from core.model import ModeClassifier, ModelParams
 from core.samples import QUARTER, Sample
 
@@ -251,3 +252,82 @@ def test_combine_methods():
     assert combine("average", None, None) is None
     with pytest.raises(ValueError):
         combine("other", flow, pond)
+
+
+def level_buckets(level_w: float, capacity_share: float, hours: int = 30, t0: float = 0.0):
+    """Counted hours at one mean power with a share of the time on the capacity preset."""
+    return [
+        CopBucket(t0 + i * H, H, 0.5, 0.4, level_w * H, capacity_s=capacity_share * H, has_sums=0.0)
+        for i in range(hours)
+    ]
+
+
+def test_flow_method_has_four_levels_with_hours():
+    buckets = (
+        level_buckets(400, 0.0, t0=0)
+        + level_buckets(900, 0.0, t0=100 * H)
+        + level_buckets(450, 0.9, t0=200 * H)
+        + level_buckets(1100, 0.8, t0=300 * H)
+    )
+    res = cop_flow(buckets, 3.0, 400 * H, window_days=30)
+    assert list(res.by_power) == ["low", "high", "boost_low", "boost"]
+    assert all(res.hours_by_power[k] == 30 for k in res.by_power)
+    assert all(v == pytest.approx(0.5 * 3 / 0.4) for v in res.by_power.values())
+
+
+def test_a_bucket_counts_as_capacity_only_when_mostly_on_the_capacity_preset():
+    buckets = level_buckets(450, 0.5) + level_buckets(450, 0.51, t0=100 * H)  # exactly half is not mostly
+    res = cop_flow(buckets, 3.0, 200 * H, window_days=30)
+    assert res.hours_by_power["low"] == 30 and res.hours_by_power["boost_low"] == 30
+    assert res.hours_by_power["high"] == res.hours_by_power["boost"] == 0
+    assert res.by_power["high"] is None and res.by_power["boost"] is None  # too few hours
+
+
+def test_bucket_without_capacity_s_counts_as_efficient():
+    row = CopBucket(0, H, 0.5, 0.4, 450 * H, 0, 0).to_list()[:13]  # stored before #64
+    old = CopBucket.from_list(row)
+    assert old.capacity_s == 0
+    res = cop_flow([old], 3.0, 2 * H, min_hours=0)
+    assert res.hours_by_power["low"] == 1 and res.hours_by_power["boost_low"] == 0
+
+
+def test_bucket_roundtrip_keeps_capacity_s():
+    b = CopBucket(3600, 1800, 0.5, 0.2, 400 * 1800, 5 * 1800, 1800, capacity_s=900)
+    assert CopBucket.from_list(b.to_list()) == b
+
+
+def test_accumulator_counts_the_time_on_the_capacity_preset():
+    acc = FlowAccumulator(settle_s=0)
+    acc.update(0, power=500, t_in=10, t_out=14, capacity=False)
+    acc.update(1200, capacity=True)
+    acc.update(3000, capacity=False)
+    (b,) = acc.close_hour(2 * H)[:1]
+    assert b.seconds == 3600 and b.capacity_s == 1800
+
+
+def hour_on(mode: str, t: float) -> Hour:
+    """A running hour in one mode (0.5 kWh) that warms the pond by 0.1 K/h."""
+    w = {m: 0.0 for m in ("low", "high", "boost", "boost_low")}
+    w[mode] = 0.5
+    return Hour(t, 15.0, 5.0, dict(w), False, 12, slope=0.1, w=w, w_delta=10.0)
+
+
+def test_pond_method_level_is_the_mode_with_the_largest_share():
+    modes = ("low", "high", "boost_low", "boost")
+    hours = [hour_on(m, (i * 4 + j) * H) for j, m in enumerate(modes) for i in range(30)]
+    res = cop_pond(hours, LossFit(0.6, 0.2, 100), 24.4, 1000 * H, window_days=100)
+    assert list(res.by_power) == ["low", "high", "boost_low", "boost"]
+    assert all(res.hours_by_power[m] == 30 for m in modes)
+    assert all(res.by_power[m] is not None for m in modes)
+    assert fit_loss(hours, 24.4, 1000 * H, min_hours=1) is None  # every mode counts as running
+
+
+def test_backfill_fills_capacity_s_from_the_preset_of_the_samples_once():
+    quarters = [
+        Sample(i * QUARTER, 15, 5, 500, preset="quick" if i in (0, 1, 2) else "quiet") for i in range(4)
+    ] + [Sample(H + i * QUARTER, 15, 5, 500) for i in range(4)]  # second hour: no preset known
+    buckets = [CopBucket(0, 1800), CopBucket(H, 1800), CopBucket(2 * H, 1800), CopBucket(0, 0)]
+    assert backfill_bucket_presets(buckets, quarters, "quick") == 1
+    assert buckets[0].capacity_s == pytest.approx(1800 * 3 / 4)
+    assert buckets[1].capacity_s == 0 and buckets[2].capacity_s == 0 and buckets[3].capacity_s == 0
+    assert backfill_bucket_presets(buckets, quarters, "quick") == 0  # a bucket that has a value keeps it

@@ -7,10 +7,28 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2026.11.10] - 2026-11-30
+
+### Added
+
+- Boost low: a fifth mode, the capacity preset at low power, chosen by the planner on cost. New option
+  `offset_boost_low`, a *Heating rate boost low* sensor and the mode state `boost_low`. Until it has been
+  learned its gain is 0.9 × that of low. A heat pump on the capacity preset below `high_w` now counts as boost
+  low instead of low, so low is no longer influenced by it (#64).
+- COP per state: `by_power` and `hours_by_power` of the COP sensors have four keys, `low`, `high`,
+  `boost_low` and `boost`. COP hours stored by an earlier version get their capacity-preset time from the
+  stored quarter samples on the first start (#64).
+- Cooling with and without the insulation cover in the card: the cooling coefficient sensor gets
+  `k_cover_used`, `k_cover_learned`, `cooling_open_k_day`, `cooling_cover_k_day` and `cover_saving` (#64).
+
 ### Changed
 
 - Installation guide: install from the Marketplace with *Add from link* (Home Assistant 2026.11 and
   later), HACS for older versions (#59).
+
+### Fixed
+
+- Formulas render on the documentation site (#61).
 
 ## [2026.11.9] - 2026-11-29
 
@@ -225,7 +243,8 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Home Assistant 2026.3 or later.
 
-[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.9...HEAD
+[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.10...HEAD
+[2026.11.10]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.9...v2026.11.10
 [2026.11.9]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.8...v2026.11.9
 [2026.11.8]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.7...v2026.11.8
 [2026.11.7]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.6...v2026.11.7

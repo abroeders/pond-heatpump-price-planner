@@ -22,7 +22,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import OPT_COP_INLET, OPT_LANGUAGE, SET_COP_METHOD, SET_COVER, SET_FLOW
 from .coordinator import PlannerCoordinator, PlannerData
 from .core.cop import CopResult
-from .core.model import MODES
+from .core.model import MODES, cooling_summary
 from .entity import PlannerEntity
 
 PLAN_ATTRIBUTE_QUARTERS = 144
@@ -88,6 +88,14 @@ def _cop_attrs(result: CopResult | None, c: PlannerCoordinator) -> dict[str, Any
         "hours_by_power": {k: round(v, 1) for k, v in result.hours_by_power.items()},
         "window_days": c.options["cop_window"],
     }
+
+
+def _cooling_attrs(c: PlannerCoordinator) -> dict[str, Any]:
+    """Cooling with and without the insulation cover at the current pond and outdoor temperature."""
+    summary = cooling_summary(c.params, _d(c).pond, c.inputs.outdoor())
+    for key, digits in (("cooling_open_k_day", 2), ("cooling_cover_k_day", 2), ("cover_saving", 3)):
+        summary[key] = _round(summary[key], digits)
+    return summary
 
 
 def _calibration(c: PlannerCoordinator) -> dict[str, Any]:
@@ -235,7 +243,7 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
         native_unit_of_measurement="1/h",
         suggested_display_precision=4,
         value_fn=lambda c: _round(c.params.k(bool(c.settings[SET_COVER])), 5),
-        attrs_fn=lambda c: {"k_open": c.params.k_open, "k_cover": c.params.k_cover},
+        attrs_fn=_cooling_attrs,
     ),
     PlannerSensorDescription(
         key="heating_rate_low",
@@ -260,6 +268,14 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
         suggested_display_precision=3,
         value_fn=lambda c: _round(c.params.rate("boost"), 4),
         attrs_fn=lambda c: {"gain": c.params.gain["boost"], "power_kw": c.params.power["boost"]},
+    ),
+    PlannerSensorDescription(
+        key="heating_rate_boost_low",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        native_unit_of_measurement="K/h",
+        suggested_display_precision=3,
+        value_fn=lambda c: _round(c.params.rate("boost_low"), 4),
+        attrs_fn=lambda c: {"gain": c.params.gain["boost_low"], "power_kw": c.params.power["boost_low"]},
     ),
     PlannerSensorDescription(
         key="prediction_error",
@@ -300,9 +316,8 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator: PlannerCoordinator = entry.runtime_data
-    async_add_entities(
-        PlannerSensor(coordinator, d) for d in SENSORS if d.key != "heating_rate_boost" or coordinator.boost
-    )
+    needs = {"heating_rate_boost": coordinator.boost, "heating_rate_boost_low": coordinator.capacity}
+    async_add_entities(PlannerSensor(coordinator, d) for d in SENSORS if needs.get(d.key, True))
 
 
 class PlannerSensor(PlannerEntity, SensorEntity):

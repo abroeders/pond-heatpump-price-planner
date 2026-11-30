@@ -87,6 +87,8 @@ The integration is split in two layers:
 | Open/closed + **Strategy** | `Planner` protocol, `DynamicProgrammingPlanner` | another optimiser can replace it without touching callers (the tuning takes any `Planner`) |
 | **Strategy** | `SetpointStrategy` protocol, `OffsetSetpoint` | another heat pump can be controlled differently without touching the controller |
 | **Strategy** + **Null object** | `PresetStrategy` protocol, `CapacityPreset`, `NoPreset` | the preset per mode is a separate decision; without presets the controller needs no special case |
+| Single source of truth | `CAPACITY_MODES` in `model.py`, used by `CapacityPreset`, the planner's preset penalty and the COP | the modes on the capacity preset (boost, boost low) are named once; a new capacity mode needs no list elsewhere (#64) |
+| Data over fields | `Hour.p` and `Hour.w` are dicts keyed by mode; the fits loop over `FITTED_MODES` | a new mode does not add a field to `Hour` or a branch to every fit (#64) |
 | Single responsibility | `FilteredBase` smooths the inlet, `ShortfallTracker` watches the power; `OffsetSetpoint` stays unaware of both | the setpoint strategy takes a plain base temperature; filtering and detection are tested without Home Assistant |
 | Single responsibility | `SafetyGuard` decides, `OffsetSetpoint` translates, `HeatPumpController` sends and watches | decisions are tested without Home Assistant |
 | Separation of cost and optimisation | `EnergyCosts` computes € per quarter and mode (solar surplus, feed-in, surcharge); the planner only minimises | solar, feed-in and surcharge change no planner code |
@@ -139,15 +141,11 @@ classDiagram
         +float t
         +float pond
         +float outdoor
-        +float p_low
-        +float p_high
-        +float p_boost
+        +dict~str, float~ p
         +bool cover
         +int local_hour
         +Optional~float~ slope
-        +float w_low
-        +float w_high
-        +float w_boost
+        +dict~str, float~ w
         +float w_delta
         +is_night bool
     }
@@ -229,9 +227,27 @@ Module functions: `samples.to_quarters`, `fill_presets`, `prune`, `merge` (built
 `learning.hourly`; `seeding.seed` and `seeding.backfill_presets` (use a `HistorySource`);
 `history.async_seed_store` and `history.async_backfill_presets` (run them in the recorder executor).
 
-The mode of a sample comes from its power and its preset: below `low_w` off, below `high_w` low, otherwise
-boost on the capacity preset and high on any other (or an unknown) preset. Boost gets its own gain and
-power; until it has been fitted, its gain is 0.9 × the gain of high (#37).
+The mode of a sample comes from its power and its preset: below `low_w` off; on the capacity preset boost low
+below `high_w` and boost from `high_w`; on any other (or an unknown) preset low below `high_w` and high from
+it. Boost and boost low get their own gain and power; until they have been fitted, the gain of boost is 0.9 ×
+the gain of high (#37) and that of boost low 0.9 × the gain of low, with the power of low (#64).
+
+```mermaid
+stateDiagram-v2
+  state "efficient preset" as E {
+    off
+    low
+    high
+  }
+  state "capacity preset" as C {
+    boost_low
+    boost
+  }
+  low --> boost_low: preset penalty
+  high --> boost: preset penalty
+  boost_low --> boost: no preset change
+  off --> boost_low: start
+```
 
 ### 3.2 Model step
 
@@ -307,10 +323,10 @@ The timer and the wiring to the entities are added with the coordinator (#4, #5)
 
 ```mermaid
 flowchart LR
-    Q[quarter samples] --> H[hourly means:<br/>pond, outdoor,<br/>p_low, p_high, p_boost]
+    Q[quarter samples] --> H["hourly means:<br/>pond, outdoor,<br/>p[mode] for low, high,<br/>boost, boost_low"]
     H --> W["window h−2 … h+2<br/>weights ⅛ ¼ ¼ ¼ ⅛"]
     W --> SL["slope = (T[h+2] − T[h−2]) / 4 h"]
-    W --> RG[w_low, w_high, w_boost, w_delta]
+    W --> RG["w[mode], w_delta"]
     SL & RG --> FIT[least squares]
 ```
 
@@ -375,7 +391,7 @@ classDiagram
         +bool cover
         +float start_penalty
         +bool allow_high
-        +bool allow_boost
+        +bool allow_capacity
         +float preset_penalty
         +quarters int
         +allowed(mode) bool
@@ -413,6 +429,7 @@ classDiagram
     DynamicProgrammingPlanner ..> PlanRequest : reads
     DynamicProgrammingPlanner ..> Plan : creates
     PlanRequest o-- EnergyCosts
+    PlanRequest ..> CAPACITY_MODES : preset penalty
     PlanRequest o-- ModelParams
     TuningResult <.. Planner : tune_surcharge replays with
 ```
@@ -449,7 +466,7 @@ sequenceDiagram
 flowchart TB
     T["for t = N−1 … 0"] --> P["for previous mode p, next mode m"]
     P --> S["T′ = step(grid, m, outdoor[t], starting = p off and m on)"]
-    S --> C["cost = energy[t, m] (+ surcharge) + start penalty + preset penalty (boost ↔ low/high) + band penalty(T′) + V[t+1, m](T′)"]
+    S --> C["cost = energy[t, m] (+ surcharge) + start penalty + preset penalty (capacity mode ↔ low/high) + band penalty(T′) + V[t+1, m](T′)"]
     C --> M["V[t, p] = min over m; policy[t, p] = argmin"]
     M --> T
     V0["V[N] = −(T − target) · heat value"] --> T
@@ -486,7 +503,7 @@ classDiagram
     class FlowAccumulator {
         +float run_threshold_w
         +float settle_s
-        +update(t, power, t_in, t_out, outdoor, energy, pond, circulation)
+        +update(t, power, t_in, t_out, outdoor, energy, pond, circulation, capacity)
         +close_hour(t) List~CopBucket~
     }
     class CopBucket {
@@ -496,6 +513,7 @@ classDiagram
         +float elec_kwh
         +float out_ks, in_ks, pond_ks, pond_s
         +float cal_s, cal_ks
+        +float capacity_s
         +float has_sums
         +power_w Optional~float~
         +outdoor Optional~float~
@@ -518,7 +536,7 @@ classDiagram
         +Optional~float~ cop
         +float hours
         +dict by_outdoor
-        +dict by_power
+        +dict by_power  low, high, boost_low, boost
         +dict hours_by_outdoor
         +dict hours_by_power
     }
@@ -592,7 +610,7 @@ classDiagram
     class SafetyGuard {
         +SafetySettings settings
         -set _active
-        +decide(plan_mode, pond, pond_age, target, band, allow_high, allow_boost, previous) Decision
+        +decide(plan_mode, pond, pond_age, target, band, allow_high, allow_capacity, previous) Decision
     }
     class SafetySettings {
         +float far_below
@@ -608,7 +626,7 @@ classDiagram
         +setpoint(mode, inlet, pond, min_temp, max_temp, step, running) float
     }
     class OffsetSetpoint {
-        +dict offsets  off, low, high, boost, start
+        +dict offsets  off, low, high, boost, boost_low, start
         +setpoint(mode, inlet, pond, min_temp, max_temp, step, running) float
     }
     class FilteredBase {
@@ -630,6 +648,10 @@ classDiagram
     }
     class NoPreset {
         +preset(mode) None
+    }
+    class CAPACITY_MODES {
+        <<constant>>
+        boost, boost_low
     }
     class MismatchTracker {
         +float grace
@@ -665,6 +687,7 @@ classDiagram
     SetpointStrategy <|.. OffsetSetpoint
     PresetStrategy <|.. CapacityPreset
     PresetStrategy <|.. NoPreset
+    CapacityPreset ..> CAPACITY_MODES
     HeatPumpController o-- SetpointStrategy
     HeatPumpController o-- PresetStrategy
     HeatPumpController o-- MismatchTracker
@@ -708,7 +731,7 @@ sequenceDiagram
     Note over SP: not running and a heating mode: start offset (+2)
     SP-->>Ctl: setpoint
     Ctl->>PS: preset(mode)
-    Note over PS: CapacityPreset: boost → capacity, other modes → efficient<br/>NoPreset: None
+    Note over PS: CapacityPreset: boost and boost_low → capacity, other modes → efficient<br/>NoPreset: None
     PS-->>Ctl: preset
     alt dry run, HVAC off or unavailable
         Ctl-->>Co: ApplyResult(setpoint, sent=false, reason, preset)
@@ -726,7 +749,7 @@ sequenceDiagram
         Ctl->>IR: create repair issue
     end
     Co->>Ctl: check_power(measured mode, now)
-    opt high or boost on low power for 2 h
+    opt high or boost on low power (low or boost low) for 2 h
         Ctl->>IR: create repair issue (heat_pump_underpowered)
     end
 ```
@@ -736,7 +759,7 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> Stopped
-    Stopped --> Starting: decision low, high or boost
+    Stopped --> Starting: decision low, high, boost low or boost
     Starting --> Running: power ≥ low_w (re-apply at once)
     Starting --> Starting: not started (repair after 2 h, as any mismatch)
     Running --> Stopped: decision off
@@ -745,7 +768,7 @@ stateDiagram-v2
         setpoint = inlet + offset_start (+2)
     end note
     note right of Running
-        setpoint = inlet + offset of the mode (low 0, high +1, boost +1)
+        setpoint = inlet + offset of the mode (low 0, high +1, boost low 0, boost +1)
     end note
 ```
 
@@ -819,6 +842,7 @@ classDiagram
         +async_learn()
         +async_set_setting(key, value)
         +boost bool
+        +capacity bool
         +preset() Optional~str~
     }
     class PlannerData {

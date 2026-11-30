@@ -130,3 +130,39 @@ def test_cooling_fit_subtracts_boost_heat():
     p, report = CoolingFit().fit(TRUE_BOOST.copy(), boost_ctx(samples))
     assert report.accepted, report.reason
     assert p.k_open == pytest.approx(0.010, rel=0.15)
+
+
+TRUE_BOOST_LOW = ModelParams(
+    power={"off": 0.005, "low": 0.39, "high": 0.90, "boost": 1.15, "boost_low": 0.52},
+    gain={"off": 0.0, "low": 0.20, "high": 0.13, "boost": 0.10, "boost_low": 0.15},
+    k_open=0.010,
+    offset=-0.004,
+)
+
+
+def test_slow_fit_learns_boost_low_and_low_is_not_influenced_by_it():
+    samples = simulate(TRUE_BOOST_LOW, days=28, boost="quick", boost_low="quick")
+    p, report = SlowFit(blend=1.0).fit(ModelParams(), boost_ctx(samples))
+    assert report.accepted, report.reason
+    assert "boost_low" in p.fitted
+    assert p.gain["boost_low"] == pytest.approx(0.15, rel=0.2)
+    assert p.power["boost_low"] == pytest.approx(0.52, rel=0.05)
+    assert p.gain["low"] == pytest.approx(0.20, rel=0.1)
+    assert p.power["low"] == pytest.approx(0.39, rel=0.05)
+
+
+def test_boost_low_follows_low_until_it_has_been_learned():
+    p, report = SlowFit(blend=1.0).fit(ModelParams(), ctx(simulate(TRUE, days=28)))
+    assert report.accepted and "boost_low" not in p.fitted
+    assert p.gain["boost_low"] == pytest.approx(0.9 * p.gain["low"])
+    assert p.power["boost_low"] == p.power["low"]
+
+
+def test_hourly_keeps_the_power_per_mode_and_cooling_fit_subtracts_boost_low_heat():
+    samples = simulate(TRUE_BOOST_LOW, days=7, boost="quick", boost_low="quick")
+    hours = hourly(samples, TZ, ModeClassifier(capacity_preset="quick"))
+    assert any(h.p["boost_low"] > 0 for h in hours) and all(len(h.p) == 4 for h in hours)
+    assert any(h.w["boost_low"] > 0 for h in hours if h.slope is not None)
+    p, report = CoolingFit().fit(TRUE_BOOST_LOW.copy(), boost_ctx(samples))
+    assert report.accepted, report.reason
+    assert p.k_open == pytest.approx(0.010, rel=0.15)

@@ -40,19 +40,27 @@ export function switches(
 }
 
 export function modelSection(m: ModelSectionModel, t: Localizer): TemplateResult {
-  const rows: [string, string | null][] = [
-    [t("cooling"), m.cooling],
+  const cover = m.coolingCover === null ? null : m.coverEstimate ? `${m.coolingCover} ${t("estimate")}` : m.coolingCover;
+  const rows: [string, string | null, boolean?][] = [
+    [t("cooling_open"), m.coolingOpen, !m.coverOn],
+    [t("cooling_cover"), cover, m.coverOn],
+    [t("cover_saves"), m.coverSaving],
     [t("heating_low"), m.heatingLow],
     [t("heating_high"), m.heatingHigh],
+    [t("heating_boost_low"), m.heatingBoostLow],
     [t("heating_boost"), m.heatingBoost],
     [t("prediction_error"), m.predictionError],
     [t("learned"), m.learned],
   ];
   return html`<details class="model"><summary>${t("model")}</summary>
-    <table>${rows.filter(([, v]) => v !== null).map(([l, v]) => html`<tr><td>${l}</td><td>${v}</td></tr>`)}</table>
+    <table>${rows.filter(([, v]) => v !== null).map(([l, v, on]) => html`<tr class=${on ? "current" : ""}><td>${l}</td><td>${v}</td></tr>`)}</table>
     ${m.copByOutdoor.length
       ? html`<div class="l">${t("cop_by_outdoor")}</div>
           <table>${m.copByOutdoor.map(([k, v]) => html`<tr><td>${k} °C</td><td>${v ?? "–"}</td></tr>`)}</table>`
+      : nothing}
+    ${m.copByPower.length
+      ? html`<div class="l">${t("cop_by_power")}</div>
+          <table>${m.copByPower.map((c) => html`<tr><td>${t(c.mode)}</td><td>${c.cop}${c.hours ? ` (${c.hours})` : ""}</td></tr>`)}</table>`
       : nothing}
   </details>`;
 }
@@ -67,5 +75,6 @@ export const sectionStyles = css`
   .switch { display: flex; align-items: center; gap: 6px; color: var(--primary-text-color); }
   .model summary { cursor: pointer; color: var(--primary-text-color); }
   .model table { border-collapse: collapse; font-size: 13px; color: var(--primary-text-color); margin: 4px 0; }
+  .model tr.current { font-weight: 600; }
   .model td { padding: 2px 12px 2px 0; }
 `;

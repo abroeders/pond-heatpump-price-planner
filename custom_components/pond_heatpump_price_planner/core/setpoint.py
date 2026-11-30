@@ -10,8 +10,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Protocol
 
-DEFAULT_OFFSETS = {"off": -2, "low": 0, "high": 1, "boost": 1, "start": 2}
-HEATING = ("low", "high", "boost")
+DEFAULT_OFFSETS = {"off": -2, "low": 0, "high": 1, "boost": 1, "boost_low": 0, "start": 2}
+HEATING = ("low", "high", "boost", "boost_low")
 
 
 class SetpointStrategy(Protocol):
