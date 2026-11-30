@@ -69,12 +69,19 @@ extra:
 extra_css:
   - stylesheets/extra.css
 
+# Math in cop.md and how-it-works.md: arithmatex + MathJax (#61)
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js
+
 markdown_extensions:
   - tables
   - admonition
   - attr_list
   - toc:
       permalink: true
+  - pymdownx.arithmatex:
+      generic: true
   - pymdownx.superfences:
       custom_fences:
         - name: mermaid
