@@ -598,6 +598,28 @@ stateDiagram-v2
     Calibrating --> Calibrating: update (integrate pond − outlet)
 ```
 
+### 5.4 Live thermal power (#67)
+
+The measured mode and the thermal power follow a start or stop at once, not only at the quarter's replan.
+
+```mermaid
+sequenceDiagram
+    participant HA as power sensor / climate entity
+    participant Co as PlannerCoordinator
+    participant MC as ModeClassifier
+    participant S as thermal_power sensor
+    HA->>Co: state change (_on_state)
+    Co->>Co: _refresh_measured(power)
+    Co->>MC: mode(power, preset)
+    MC-->>Co: measured mode
+    alt before the first plan, or mode unchanged
+        Note over Co: nothing is published
+    else mode changed
+        Co->>Co: thermal_power_w(params, mode, capacity)
+        Co->>S: async_set_updated_data
+    end
+```
+
 ## 6. Control and safety (#4)
 
 Design: [`design/2026-11-17-control-and-safety.md`](design/2026-11-17-control-and-safety.md).
