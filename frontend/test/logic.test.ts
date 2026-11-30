@@ -438,4 +438,12 @@ describe("localizer", () => {
     expect(field.selector.select.options.map((o: any) => o.value)).toEqual(["auto", "en", "nl"]);
     expect(field.selector.select.options[0].label).toBe("Volg de integratie");
   });
+
+  it("accepts a switch for the water flow in the editor", () => {
+    const hp = editorSchema(localizer("en")).find((f) => f.name === "heat_pump") as any;
+    const domain = (key: string) => hp.schema.find((f: any) => f.name === key).selector.entity.domain;
+    expect(domain("flow")).toEqual(["binary_sensor", "switch"]);
+    expect(domain("fan")).toBe("binary_sensor");
+    expect(domain("water_in")).toBe("sensor");
+  });
 });
