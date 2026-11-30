@@ -6,7 +6,7 @@ import { cardLanguage } from "./localize";
 import type { CardConfig, HassEntity, HeatPumpKey, HomeAssistant, Section } from "./types";
 import { SECTIONS } from "./types";
 
-export type Mode = "off" | "low" | "high" | "boost";
+export type Mode = "off" | "low" | "high" | "boost_low" | "boost";
 export type PumpState = "running" | "fault" | "off";
 
 export interface IllustrationModel {
@@ -93,13 +93,21 @@ export interface SwitchModel {
 }
 
 export interface ModelSectionModel {
-  cooling: string | null;
+  coolingOpen: string | null;
+  coolingCover: string | null;
+  /** the cover coefficient is still the open one × factor, not learned */
+  coverEstimate: boolean;
+  coverSaving: string | null;
+  coverOn: boolean;
   heatingLow: string | null;
   heatingHigh: string | null;
+  heatingBoostLow: string | null;
   heatingBoost: string | null;
   predictionError: string | null;
   learned: string | null;
   copByOutdoor: [string, string | null][];
+  /** COP per power state (low, high, boost_low, boost) with its hours; only states that have a value */
+  copByPower: { mode: Mode; cop: string; hours: string | null }[];
 }
 
 export interface CardViewModel {
@@ -119,7 +127,9 @@ export interface CardViewModel {
   signature: string;
 }
 
-const MODES: Mode[] = ["off", "low", "high", "boost"];
+const MODES: Mode[] = ["off", "low", "high", "boost_low", "boost"];
+
+const POWER_MODES: Mode[] = ["low", "high", "boost_low", "boost"];
 
 function pondHistory(raw: unknown): HistoryPoint[] {
   if (!Array.isArray(raw)) return [];
@@ -292,16 +302,45 @@ export function buildViewModel(hass: HomeAssistant, config: CardConfig, now = Da
   // --- switches and model -------------------------------------------------------------------------
   const sw = (key: string): SwitchModel | null => (p[key] ? { entity: p[key], on: isOn(hass, p[key]) } : null);
   const outdoor = (state(hass, p.cop)?.attributes.by_outdoor ?? {}) as Record<string, number | null>;
+  const byPower = (state(hass, p.cop)?.attributes.by_power ?? {}) as Record<string, number | null>;
+  const hoursByPower = (state(hass, p.cop)?.attributes.hours_by_power ?? {}) as Record<string, number | null>;
+  const coolingEntity = state(hass, p.cooling_coefficient);
+  const ca = available(coolingEntity) ? coolingEntity.attributes : {};
+  const coverOn = p.insulation_cover ? isOn(hass, p.insulation_cover) : false;
+  const kNow = value(hass, p.cooling_coefficient);
+  const kOpen = num(ca.k_open) ?? (coverOn ? null : kNow);
+  const kCover = num(ca.k_cover_used) ?? num(ca.k_cover) ?? (coverOn ? kNow : null);
+  const perDayUnit = language === "nl" ? "K/dag" : "K/day";
+  const perDay = (k: number | null, kDay: unknown) => {
+    const coefficient = withUnit(k, "/h", 4, language);
+    const day = num(kDay);
+    if (coefficient === null) return day === null ? null : `${numberText(day, 1, language)} ${perDayUnit}`;
+    return day === null ? coefficient : `${numberText(day, 1, language)} ${perDayUnit} (${coefficient})`;
+  };
+  const saving = num(ca.cover_saving);
   const model: ModelSectionModel = {
-    cooling: withUnit(value(hass, p.cooling_coefficient), "1/h", 4, language),
+    coolingOpen: perDay(kOpen, ca.cooling_open_k_day),
+    coolingCover: perDay(kCover, ca.cooling_cover_k_day),
+    coverEstimate: ca.k_cover_learned === false,
+    coverSaving:
+      saving === null || num(ca.cooling_open_k_day) === null || num(ca.cooling_cover_k_day) === null
+        ? null
+        : `${Math.round(saving * 100)} %`,
+    coverOn,
     heatingLow: withUnit(value(hass, p.heating_rate_low), "K/h", 3, language),
     heatingHigh: withUnit(value(hass, p.heating_rate_high), "K/h", 3, language),
+    heatingBoostLow: withUnit(value(hass, p.heating_rate_boost_low), "K/h", 3, language),
     heatingBoost: withUnit(value(hass, p.heating_rate_boost), "K/h", 3, language),
     predictionError: withUnit(value(hass, p.prediction_error), "K", 2, language),
     learned: available(state(hass, p.model_status))
       ? time(state(hass, p.model_status)!.state, language)
       : null,
     copByOutdoor: Object.entries(outdoor).map(([k, v]) => [k, v === null ? null : numberText(Number(v), 1, language)]),
+    copByPower: POWER_MODES.filter((m) => num(byPower[m]) !== null).map((m) => ({
+      mode: m,
+      cop: numberText(num(byPower[m])!, 1, language),
+      hours: num(hoursByPower[m]) === null ? null : `${numberText(num(hoursByPower[m])!, 1, language)} h`,
+    })),
   };
 
   const planMissing = plan ? null : available(mode) ? String(mode.attributes.reason ?? "no_plan") : "unavailable";

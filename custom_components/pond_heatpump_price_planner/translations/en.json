@@ -105,6 +105,7 @@
           "offset_low": "Setpoint offset low",
           "offset_high": "Setpoint offset high",
           "offset_boost": "Setpoint offset boost",
+          "offset_boost_low": "Setpoint offset boost low",
           "offset_start": "Setpoint offset to start",
           "low_w": "Power threshold off/low",
           "high_w": "Power threshold low/high",
@@ -126,6 +127,7 @@
           "offset_low": "Setpoint = rounded inlet temperature + offset of the mode.",
           "offset_start": "Used for the heating modes while the heat pump is not running: a stopped heat pump often needs a higher setpoint to start. Back to the mode's offset as soon as the power reaches the off/low threshold.",
           "offset_boost": "Setpoint offset of the boost mode (on the capacity preset).",
+          "offset_boost_low": "Setpoint offset of the boost low mode (low power on the capacity preset).",
           "cop_inlet": "Inlet of the flow method. The pond sensor is more precise when the heat pump reports whole degrees.",
           "cop_outlet_correction": "Added to the outlet temperature. Leave empty to learn it while the heat pump is off and water flows (the outlet should then read the pond temperature).",
           "language": "Language of the entity names, the explanatory attributes and the card. Automatic follows Home Assistant. Screens drawn by Home Assistant itself stay in your profile language.",
@@ -186,7 +188,8 @@
           "off": "Off",
           "low": "Low",
           "high": "High",
-          "boost": "Boost"
+          "boost": "Boost",
+          "boost_low": "Boost low"
         },
         "state_attributes": {
           "reason": {
@@ -263,6 +266,9 @@
       },
       "heating_rate_boost": {
         "name": "Heating rate boost"
+      },
+      "heating_rate_boost_low": {
+        "name": "Heating rate boost low"
       },
       "prediction_error": {
         "name": "Prediction error"

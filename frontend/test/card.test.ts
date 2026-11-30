@@ -42,6 +42,20 @@ describe("card", () => {
     expect(side.querySelector(".switches")).not.toBeNull();
   });
 
+  it("marks the current cover state and draws boost_low bars in the plan", async () => {
+    const attrs = { k_open: 0.012, k_cover: null, k_cover_used: 0.0072, k_cover_learned: false, cooling_open_k_day: 1.9, cooling_cover_k_day: 1.1, cover_saving: 0.41 };
+    const hass = fakeHass({ "sensor.pond_cooling_coefficient": { state: "0.012", attributes: attrs, last_updated: "x" } });
+    hass.states["switch.pond_insulation_cover"].state = "on";
+    hass.states["sensor.pond_mode"].attributes.plan = plan(8).map((q: any, i: number) => ({ ...q, mode: i < 2 ? "boost_low" : q.mode }));
+    const card = await mount(hass);
+    const rows = [...card.shadowRoot.querySelectorAll(".model tr")].map((r: Element) => [[...r.querySelectorAll("td")].map((c) => c.textContent).join(" "), r.classList.contains("current")]);
+    expect(rows).toContainEqual(["Cooling without cover 1.9 K/day (0.0120 /h)", false]);
+    expect(rows).toContainEqual(["Cooling with cover 1.1 K/day (0.0072 /h) estimate", true]);
+    expect(rows).toContainEqual(["Cover saves 41 %", false]);
+    expect(card.shadowRoot.querySelector(".bar.boost_low")).not.toBeNull();
+    expect(card.shadowRoot.querySelector(".sw.boost_low")).not.toBeNull();
+  });
+
   it("offers grid options and switches layout with its width", async () => {
     const card = await mount();
     const styles = (customElements.get("pond-heatpump-planner-card") as any).styles.map((s: any) => s.cssText).join("");

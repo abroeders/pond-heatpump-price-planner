@@ -3,6 +3,7 @@ from core.safety import (
     ABOVE_BAND,
     BELOW_BAND,
     FAR_BELOW_BAND,
+    MODE_RANK,
     NO_PLAN,
     NO_POND_TEMPERATURE,
     PLAN,
@@ -131,14 +132,41 @@ def test_mismatch_resets_on_new_mode_and_without_data():
 
 
 def test_far_below_gives_boost_when_available():
-    assert decide(SafetyGuard(), 14.4, allow_boost=True) == Decision("boost", FAR_BELOW_BAND)
-    assert decide(SafetyGuard(), 14.4, allow_boost=True, allow_high=False) == Decision("low", FAR_BELOW_BAND)
+    assert decide(SafetyGuard(), 14.4, allow_capacity=True) == Decision("boost", FAR_BELOW_BAND)
+    assert decide(SafetyGuard(), 14.4, allow_capacity=True, allow_high=False) == Decision(
+        "low", FAR_BELOW_BAND
+    )
 
 
 def test_below_band_keeps_boost_only_when_available():
-    assert decide(SafetyGuard(), 14.7, "boost", allow_boost=True) == Decision("boost", BELOW_BAND)
+    assert decide(SafetyGuard(), 14.7, "boost", allow_capacity=True) == Decision("boost", BELOW_BAND)
     assert decide(SafetyGuard(), 14.7, "boost") == Decision("high", BELOW_BAND)
-    assert decide(SafetyGuard(), 15.0, "boost", allow_boost=True) == Decision("boost", PLAN)
+    assert decide(SafetyGuard(), 15.0, "boost", allow_capacity=True) == Decision("boost", PLAN)
+
+
+def test_below_band_keeps_boost_low_and_far_below_never_gives_it():
+    assert decide(SafetyGuard(), 14.7, "boost_low", allow_capacity=True) == Decision("boost_low", BELOW_BAND)
+    assert decide(SafetyGuard(), 14.7, "boost_low", allow_capacity=True, allow_high=False) == Decision(
+        "boost_low", BELOW_BAND
+    )
+    assert decide(SafetyGuard(), 14.7, "boost_low") == Decision("low", BELOW_BAND)  # without presets
+    assert decide(SafetyGuard(), 15.0, "boost_low", allow_capacity=True) == Decision("boost_low", PLAN)
+    for kw in ({}, {"allow_capacity": True}, {"allow_capacity": True, "allow_high": False}):
+        assert decide(SafetyGuard(), 14.4, "boost_low", **kw).mode != "boost_low"
+    assert MODE_RANK["boost_low"] == MODE_RANK["low"]
+
+
+def test_boost_low_setpoint_uses_its_own_offset_and_the_start_offset():
+    s = OffsetSetpoint()
+    assert s.setpoint("boost_low", 14.0, 14.0, 7, 35, 1) == 14.0
+    assert s.setpoint("boost_low", 14.0, 14.0, 7, 35, 1, running=False) == 16.0
+    assert OffsetSetpoint({"boost_low": 1.0, "boost": 2}).setpoint("boost_low", 14.0, 14.0, 7, 35, 1) == 15.0
+
+
+def test_shortfall_counts_boost_on_low_power_also_when_measured_as_boost_low():
+    t = ShortfallTracker(settle=0, count=1)
+    t.applied("boost", 0)
+    assert t.observe("boost_low", 10) == (True, False)
 
 
 def test_boost_setpoint_uses_its_own_offset_and_the_start_offset():

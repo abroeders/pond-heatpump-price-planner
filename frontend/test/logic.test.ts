@@ -145,6 +145,48 @@ describe("view model", () => {
     expect(buildViewModel(fakeHass(), config).model!.heatingBoost).toBeNull();
   });
 
+  it("reads boost_low: counts as running, own legend entry, heating rate and COP states", () => {
+    const hass = fakeHass({
+      "sensor.pond_heating_rate_boost_low": { state: "0.25", attributes: {}, last_updated: "x" },
+      "sensor.pond_cop": { state: "5", attributes: { by_power: { low: 5.5, high: 4.2, boost_low: 3.8, boost: null }, hours_by_power: { low: 12, high: 3.5, boost_low: 1, boost: 0 } }, last_updated: "x" },
+    });
+    hass.states["sensor.pond_mode"].attributes.measured_mode = "boost_low";
+    hass.entities["sensor.pond_heating_rate_boost_low"] = {
+      entity_id: "sensor.pond_heating_rate_boost_low", device_id: DEVICE, platform: "pond_heatpump_price_planner", translation_key: "heating_rate_boost_low",
+    };
+    const vm = buildViewModel(hass, { type: config.type, device_id: DEVICE });
+    expect(vm.illustration).toMatchObject({ fan: true, compressor: true });
+    expect(vm.model!.heatingBoostLow).toBe("0.250 K/h");
+    expect(buildViewModel(fakeHass(), config).model!.heatingBoostLow).toBeNull();
+    expect(vm.model!.copByPower).toEqual([
+      { mode: "low", cop: "5.5", hours: "12.0 h" },
+      { mode: "high", cop: "4.2", hours: "3.5 h" },
+      { mode: "boost_low", cop: "3.8", hours: "1.0 h" },
+    ]);
+    expect(buildViewModel(fakeHass(), config).model!.copByPower).toEqual([]);
+    const t = localizer("nl");
+    expect(t("boost_low")).toBe("Boost laag");
+  });
+
+  it("shows cooling with and without the cover, the estimate marker and the saving", () => {
+    const attrs = { k_open: 0.012, k_cover: null, k_cover_used: 0.0072, k_cover_learned: false, cooling_open_k_day: 1.9, cooling_cover_k_day: 1.1, cover_saving: 0.41 };
+    const model = (a: Record<string, unknown>, cover = "off", lang = "en") => {
+      const hass = fakeHass({ "sensor.pond_cooling_coefficient": { state: "0.012", attributes: a, last_updated: "x" } });
+      hass.states["switch.pond_insulation_cover"].state = cover;
+      hass.locale = { language: lang };
+      return buildViewModel(hass, config).model!;
+    };
+    expect(model(attrs)).toMatchObject({
+      coolingOpen: "1.9 K/day (0.0120 /h)", coolingCover: "1.1 K/day (0.0072 /h)", coverEstimate: true, coverSaving: "41 %", coverOn: false,
+    });
+    expect(model({ ...attrs, k_cover: 0.0071, k_cover_used: 0.0071, k_cover_learned: true }, "on")).toMatchObject({ coverEstimate: false, coverOn: true });
+    expect(model(attrs, "off", "nl").coolingOpen).toBe("1,9 K/dag (0,0120 /h)");
+    // pond not warmer than outside: only coefficients and no saving
+    expect(model({ ...attrs, cooling_open_k_day: null, cooling_cover_k_day: null, cover_saving: null })).toMatchObject({
+      coolingOpen: "0.0120 /h", coolingCover: "0.0072 /h", coverSaving: null,
+    });
+  });
+
   it("reports a missing device and changes its signature only when entities change", () => {
     expect(buildViewModel(fakeHass(), { type: "x" }).missingDevice).toBe(true);
     const a = buildViewModel(fakeHass(), config).signature;
@@ -274,6 +316,18 @@ describe("chart window, measured line and hover", () => {
     const lines = tooltipLines(past, localizer("en"), "en");
     expect(lines).toContain("€ 0.500/kWh");
     expect(lines).toContain("expensive quarter");
+  });
+
+  it("reads boost_low in the plan and the history, with a legend entry only when it occurs", () => {
+    const quarters = planAttr(8).map((q, i) => ({ ...q, mode: i < 2 ? "boost_low" : q.mode }));
+    const hass = fakeHass({ "sensor.pond_mode": { state: "boost_low", attributes: { plan: quarters }, last_updated: "x" } });
+    const vm = buildViewModel(hass, config, NOW);
+    expect(vm.plan!.quarters.slice(0, 2).map((q) => q.mode)).toEqual(["boost_low", "boost_low"]);
+    expect(legendItems(vm.plan!).map((i) => i.key)).toContain("boost_low");
+    const plain = buildViewModel(fakeHass(), config, NOW);
+    expect(legendItems(plain.plan!).map((i) => i.key)).not.toContain("boost_low");
+    plain.plan!.history = plain.plan!.history.map((p) => ({ ...p, mode: "boost_low" }));
+    expect(legendItems(plain.plan!).map((i) => i.key)).toContain("boost_low");
   });
 
   it("reads boost in the plan and the history, with its own legend entry", () => {

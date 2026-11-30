@@ -1,8 +1,8 @@
-"""Cost-optimal schedule of off/low/high/boost per quarter hour (dynamic programming).
+"""Cost-optimal schedule of off/low/high/boost/boost_low per quarter hour (dynamic programming).
 
 State: pond temperature on a grid and the previous mode. Costs: energy, a penalty per start, a penalty per
-preset change (into or out of boost) and a soft penalty for leaving the inner band. The heat left in the pond
-at the horizon has a value, so the plan does not empty the buffer just before the end.
+preset change (into or out of the capacity preset) and a soft penalty for leaving the inner band. The heat
+left in the pond at the horizon has a value, so the plan does not empty the buffer just before the end.
 See docs/design/2026-11-17-planner.md and docs/design/2026-11-24-capacity-preset.md.
 """
 
@@ -15,7 +15,7 @@ from typing import Protocol
 import numpy as np
 
 from .costs import QUARTERS_PER_DAY, EnergyCosts
-from .model import DT, MODES, ModelParams
+from .model import CAPACITY_MODES, DT, MODES, ModelParams
 from .samples import QUARTER
 
 GRID_STEP = 0.02  # K (values are interpolated linearly between grid points)
@@ -40,14 +40,16 @@ class PlanRequest:
     cover: bool = False
     start_penalty: float = 0.05
     allow_high: bool = True
-    allow_boost: bool = False
+    allow_capacity: bool = False
     preset_penalty: float = 0.05
 
     def allowed(self, mode: str) -> bool:
         if mode == "high":
             return self.allow_high
+        if mode == "boost_low":
+            return self.allow_capacity
         if mode == "boost":
-            return self.allow_high and self.allow_boost
+            return self.allow_high and self.allow_capacity
         return True
 
     @property
@@ -154,8 +156,8 @@ class DynamicProgrammingPlanner:
 
 
 def _preset_change(prev: str, mode: str) -> bool:
-    """Whether going from prev to mode changes the preset while running: into or out of boost."""
-    return "off" not in (prev, mode) and (prev == "boost") != (mode == "boost")
+    """Whether going from prev to mode changes the preset while running: into or out of a capacity mode."""
+    return "off" not in (prev, mode) and (prev in CAPACITY_MODES) != (mode in CAPACITY_MODES)
 
 
 def _interp_uniform(x: np.ndarray, x0: float, values: np.ndarray) -> np.ndarray:

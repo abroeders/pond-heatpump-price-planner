@@ -1,6 +1,7 @@
 """Turning a mode into a preset of the heat pump.
 
-A strategy, like the setpoint: boost runs on the capacity preset, the other modes on the efficient one.
+A strategy, like the setpoint: boost and boost low run on the capacity preset, the other modes on the
+efficient one.
 See docs/design/2026-11-24-capacity-preset.md §6.
 """
 
@@ -8,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Protocol
+
+from .model import CAPACITY_MODES
 
 
 class PresetStrategy(Protocol):
@@ -26,13 +29,13 @@ class NoPreset:
 
 @dataclass(frozen=True)
 class CapacityPreset:
-    """Boost on the capacity preset, every other mode on the efficient preset."""
+    """Boost and boost low on the capacity preset, every other mode on the efficient preset."""
 
     efficient: str
     capacity: str
 
     def preset(self, mode: str) -> str:
-        return self.capacity if mode == "boost" else self.efficient
+        return self.capacity if mode in CAPACITY_MODES else self.efficient
 
 
 def preset_strategy(efficient: str | None, capacity: str | None) -> PresetStrategy:

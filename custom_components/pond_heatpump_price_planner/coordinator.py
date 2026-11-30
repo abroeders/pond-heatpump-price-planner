@@ -50,6 +50,7 @@ from .const import (
     OPT_LOW_W,
     OPT_MARGIN,
     OPT_OFFSET_BOOST,
+    OPT_OFFSET_BOOST_LOW,
     OPT_OFFSET_HIGH,
     OPT_OFFSET_LOW,
     OPT_OFFSET_OFF,
@@ -80,6 +81,7 @@ from .core.cop import (
     FlowAccumulator,
     LossFit,
     OutletOffset,
+    backfill_bucket_presets,
     capacity_kwh_per_k,
     combine,
     cop_flow,
@@ -198,6 +200,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                     "low": self.options[OPT_OFFSET_LOW],
                     "high": self.options[OPT_OFFSET_HIGH],
                     "boost": self.options[OPT_OFFSET_BOOST],
+                    "boost_low": self.options[OPT_OFFSET_BOOST_LOW],
                     "start": self.options[OPT_OFFSET_START],
                 }
             ),
@@ -233,6 +236,14 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         return self.store.params
 
     @property
+    def capacity(self) -> bool:
+        """Whether the capacity preset can be used: both presets configured."""
+        return isinstance(self.presets, CapacityPreset)
+
+    def _on_capacity_preset(self, preset: str | None) -> bool:
+        return isinstance(self.presets, CapacityPreset) and preset == self.presets.capacity
+
+    @property
     def boost(self) -> bool:
         """Whether the boost mode is available: both presets configured and high allowed."""
         return isinstance(self.presets, CapacityPreset) and bool(self.options[OPT_ALLOW_HIGH])
@@ -256,6 +267,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             time.time(),
         )
         await async_backfill_presets(self.hass, self.store, self.links[CONF_CLIMATE], time.time())
+        self._backfill_bucket_presets()
         now = time.time()
         power = self.inputs.power_w()
         if power is not None:
@@ -293,6 +305,16 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         # the linked sensors may not exist yet while Home Assistant starts: plan again once it has started
         self._unsubs.append(async_at_started(self.hass, self._on_started))
 
+    def _backfill_bucket_presets(self) -> None:
+        """Once: fill capacity_s of stored COP buckets from the preset of the stored samples."""
+        if self.store.extra.get("bucket_presets_backfilled") or not isinstance(self.presets, CapacityPreset):
+            return
+        filled = backfill_bucket_presets(self.store.buckets, self.store.samples, self.presets.capacity)
+        self.store.extra["bucket_presets_backfilled"] = True
+        self.store.schedule_save()
+        if filled:
+            _LOGGER.info("Filled the capacity preset time of %d stored COP hours", filled)
+
     def _flow_state(self) -> dict[str, Any]:
         """Current water, pond and outdoor values and the circulation, for the flow method at start-up."""
         outdoor_key = CONF_AIR_INLET if self.links.get(CONF_AIR_INLET) else CONF_OUTDOOR
@@ -301,6 +323,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             name: _number(self.hass.states.get(self.links.get(key) or "")) for name, key in keys.items()
         }
         out["circulation"] = _circulation(self.hass.states.get(self.links.get(CONF_CIRCULATION) or ""))
+        out["capacity"] = self._on_capacity_preset(self.preset())
         return {k: v for k, v in out.items() if v is not None}
 
     async def _on_started(self, _hass: HomeAssistant) -> None:
@@ -333,6 +356,8 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         if entity_id == self.links.get(CONF_CIRCULATION):
             self.flow.update(t, circulation=_circulation(state))
             return
+        if entity_id == self.links.get(CONF_CLIMATE):
+            self.flow.update(t, capacity=self._on_capacity_preset(state.attributes.get(ATTR_PRESET_MODE)))
         if entity_id in {self.links.get(k) for k in REPLAN_SOURCES} and _became_available(event):
             self.schedule_replan()  # a source came back: do not wait for the next quarter
         if entity_id == self.links.get(CONF_POWER):
@@ -441,7 +466,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                     cover=bool(self.settings[SET_COVER]),
                     start_penalty=float(self.options[OPT_START_PENALTY]),
                     allow_high=bool(self.options[OPT_ALLOW_HIGH]),
-                    allow_boost=self.boost,
+                    allow_capacity=self.capacity,
                     preset_penalty=float(self.options[OPT_START_PENALTY]),
                 )
                 try:
@@ -455,7 +480,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                 target=target,
                 band=band,
                 allow_high=bool(self.options[OPT_ALLOW_HIGH]),
-                allow_boost=self.boost,
+                allow_capacity=self.capacity,
                 previous=self._last_mode or "off",
             )
             self._started = self._running(power)
