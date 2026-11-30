@@ -1,5 +1,5 @@
 import pytest
-from core.model import DT, ModeClassifier, ModelParams
+from core.model import CAPACITY_MODES, DT, MODES, ModeClassifier, ModelParams, cooling_summary
 
 
 def test_step_matches_hand_calculation():
@@ -45,11 +45,45 @@ def test_boost_parameters_default_to_high():
     assert ModelParams.from_dict(old.to_dict()) == old
 
 
+def test_boost_low_parameters_default_to_low_and_old_parameters_load():
+    p = ModelParams(power={"off": 0.0, "low": 0.4, "high": 0.9}, gain={"off": 0.0, "low": 0.3, "high": 0.2})
+    assert p.power["boost_low"] == 0.4 and p.gain["boost_low"] == pytest.approx(0.27)
+    old = ModelParams.from_dict({"gain": {"low": 0.2, "high": 0.15, "boost": 0.1}, "power": {"low": 0.5}})
+    assert old.gain["boost_low"] == pytest.approx(0.18) and old.power["boost_low"] == 0.5
+    assert old.gain["boost"] == 0.1  # stored values stay
+    assert ModelParams.from_dict(old.to_dict()) == old
+    assert MODES[:4] == ("off", "low", "high", "boost") and CAPACITY_MODES == ("boost", "boost_low")
+
+
 def test_mode_classifier_boost_needs_the_capacity_preset():
     c = ModeClassifier(capacity_preset="quick_heat")
     assert c.mode(1100, "quick_heat") == "boost"
     assert c.mode(1100, "quiet_heat") == "high"
     assert c.mode(1100) == "high"  # unknown preset: the efficient one
-    assert c.mode(390, "quick_heat") == "low"
+    assert c.mode(390, "quick_heat") == "boost_low"
+    assert c.mode(649, "quick_heat") == "boost_low" and c.mode(650, "quick_heat") == "boost"
+    assert c.mode(390, "quiet_heat") == "low" and c.mode(390) == "low"
     assert c.mode(5, "quick_heat") == "off"
-    assert ModeClassifier().mode(1100, "quick_heat") == "high"  # no boost configured
+    assert ModeClassifier().mode(1100, "quick_heat") == "high"  # no capacity preset configured
+    assert ModeClassifier().mode(390, "quick_heat") == "low"
+
+
+def test_cooling_summary_with_and_without_the_cover():
+    p = ModelParams(k_open=0.012, offset=-0.01)
+    s = cooling_summary(p, 15.0, 5.0)
+    assert s["k_open"] == 0.012 and s["k_cover"] is None and not s["k_cover_learned"]
+    assert s["k_cover_used"] == pytest.approx(0.0072)  # k_open × 0.6 until learned
+    assert s["cooling_open_k_day"] == pytest.approx(24 * (0.012 * 10 + 0.01))
+    assert s["cooling_cover_k_day"] == pytest.approx(24 * (0.0072 * 10 + 0.01))
+    assert s["cover_saving"] == pytest.approx(1 - s["cooling_cover_k_day"] / s["cooling_open_k_day"])
+    p.k_cover = 0.005
+    learned = cooling_summary(p, 15.0, 5.0)
+    assert learned["k_cover_learned"] and learned["k_cover_used"] == 0.005
+    assert learned["cover_saving"] > s["cover_saving"]
+
+
+def test_cooling_summary_without_cooling_to_show():
+    for pond, outdoor in ((None, 5.0), (15.0, None), (15.0, 15.0), (10.0, 15.0)):
+        s = cooling_summary(ModelParams(), pond, outdoor)
+        assert s["cooling_open_k_day"] is s["cooling_cover_k_day"] is s["cover_saving"] is None
+        assert s["k_open"] == 0.012

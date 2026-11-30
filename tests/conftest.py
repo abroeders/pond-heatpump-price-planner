@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
-from core.model import ModelParams
+from core.model import CAPACITY_MODES, ModelParams
 from core.samples import QUARTER, Sample
 
 DATA = Path(__file__).parent / "data"
@@ -50,11 +50,13 @@ def simulate(
     noise: float = 0.005,
     seed: int = 1,
     boost: str | None = None,
+    boost_low: str | None = None,
 ) -> list[Sample]:
     """Synthetic pond under a low-mode thermostat, with a few high-mode runs.
 
     k_change = (day, new_k_open) changes the true cooling coefficient at that day (insulation cover).
     boost = the capacity preset: adds boost runs on that preset; the other quarters get the preset "quiet".
+    boost_low = the same for boost low runs (low power on the capacity preset).
     """
     rng = random.Random(seed)
     p = ModelParams.from_dict(params.to_dict())
@@ -76,10 +78,13 @@ def simulate(
             mode = "high"
         if boost and int(day) % 3 == 2 and 12 <= (i % 96) / 4 < 16:
             mode = "boost"
+        if boost_low and int(day) % 3 == 0 and 12 <= (i % 96) / 4 < 16:
+            mode = "boost_low"
         temp = p.step(temp, mode, outdoor, starting=(prev == "off" and mode != "off"))
         prev = mode
         measured = round(temp + rng.gauss(0, noise), 2)
         power = p.power[mode] * 1000 * (1 + rng.gauss(0, 0.03))
-        preset = (boost if mode == "boost" else "quiet") if boost else None
+        capacity = boost or boost_low
+        preset = (capacity if mode in CAPACITY_MODES else "quiet") if capacity else None
         out.append(Sample(t, measured, round(outdoor, 1), power, preset=preset))
     return out

@@ -16,6 +16,7 @@ import numpy as np
 
 from .learning import Hour
 from .model import ModelParams
+from .samples import Sample
 
 WATER_KWH_PER_M3_K = 1.163
 OUTDOOR_BINS: tuple[tuple[str, float, float], ...] = (
@@ -25,6 +26,7 @@ OUTDOOR_BINS: tuple[tuple[str, float, float], ...] = (
     (">=15", 15.0, 100.0),
 )
 MIN_BIN_HOURS = 24.0
+POWER_LEVELS = ("low", "high", "boost_low", "boost")
 CALIBRATION_OFF_S = 1800.0  # the outlet counts as pond temperature from 30 minutes after a stop
 CALIBRATION_DAYS = 21.0
 
@@ -63,6 +65,7 @@ class CopBucket:
     # calibration: heat pump off for a while and water flowing, so the outlet should read the pond
     cal_s: float = 0.0
     cal_ks: float = 0.0  # ∫ (pond − outlet) dt
+    capacity_s: float = 0.0  # counted time on the capacity preset; 0 for buckets of older versions
     has_sums: float = 1.0  # 0 for buckets of older versions: only heat_per_flow_kwh is known
 
     @property
@@ -80,13 +83,35 @@ class CopBucket:
     def to_list(self) -> list:
         return [self.t, self.seconds, self.heat_per_flow_kwh, self.elec_kwh, self.power_ws, self.outdoor_ks,
                 self.outdoor_s, self.out_ks, self.in_ks, self.pond_ks, self.pond_s, self.cal_s,
-                self.cal_ks]  # fmt: skip
+                self.cal_ks, self.capacity_s]  # fmt: skip
 
     @classmethod
     def from_list(cls, row: Sequence[float]) -> CopBucket:
         if len(row) == 7:  # stored by a version before #32
             return cls(*row, has_sums=0.0)
-        return cls(*row)
+        return cls(*row)  # without capacity_s before #64: it reads 0
+
+
+def backfill_bucket_presets(
+    buckets: Sequence[CopBucket], samples: Sequence[Sample], capacity_preset: str
+) -> int:
+    """Fill capacity_s of stored buckets from the preset of the quarter samples; returns how many were filled.
+
+    The share of the hour's quarters (with a known preset) on the capacity preset times the counted seconds.
+    Buckets without such samples keep their value.
+    """
+    per_hour: dict[float, list[bool]] = {}
+    for s in samples:
+        if s.preset is not None:
+            per_hour.setdefault(s.t // 3600 * 3600, []).append(s.preset == capacity_preset)
+    filled = 0
+    for b in buckets:
+        quarters = per_hour.get(b.t)
+        if b.capacity_s or not b.seconds or not quarters:
+            continue
+        b.capacity_s = b.seconds * sum(quarters) / len(quarters)
+        filled += b.capacity_s > 0
+    return filled
 
 
 class FlowAccumulator:
@@ -106,6 +131,7 @@ class FlowAccumulator:
         self.outdoor: float | None = None
         self.pond: float | None = None
         self.circulation: bool | None = None  # None: unknown, water assumed to flow
+        self.capacity = False  # the heat pump is on the capacity preset
         self.run_start: float | None = None
         self.off_since: float | None = None
         self.energy: float | None = None
@@ -159,6 +185,8 @@ class FlowAccumulator:
             if self._counted(t):
                 b = self.bucket
                 b.seconds += dt
+                if self.capacity:
+                    b.capacity_s += dt
                 b.heat_per_flow_kwh += WATER_KWH_PER_M3_K * (self.t_out - self.t_in) * dt / 3600
                 b.power_ws += self.power * dt
                 b.out_ks += self.t_out * dt
@@ -190,6 +218,7 @@ class FlowAccumulator:
         energy: float | None = None,
         pond: float | None = None,
         circulation: bool | None = None,
+        capacity: bool | None = None,
     ) -> None:
         """Apply new sensor values at time t (only the given ones change)."""
         self._advance(t)
@@ -213,6 +242,8 @@ class FlowAccumulator:
             self.pond = pond
         if circulation is not None:
             self.circulation = circulation
+        if capacity is not None:
+            self.capacity = capacity
         if energy is not None:
             self._energy(energy)
 
@@ -271,7 +302,7 @@ def _summarize(rows: Sequence[tuple[float, float, float, str | None, str]], min_
         h = sum(r[2] for r in sel)
         result.hours_by_outdoor[name] = h
         result.by_outdoor[name] = _ratio(sum(r[0] for r in sel), sum(r[1] for r in sel), h, MIN_BIN_HOURS)
-    for level in ("low", "high"):
+    for level in POWER_LEVELS:
         sel = [r for r in rows if r[4] == level]
         h = sum(r[2] for r in sel)
         result.hours_by_power[level] = h
@@ -317,6 +348,14 @@ def _heat_per_flow(b: CopBucket, inlet: str, offset: float) -> float | None:
     return WATER_KWH_PER_M3_K * (b.out_ks + offset * b.seconds - inlet_ks) / 3600
 
 
+def _bucket_level(b: CopBucket, high_w: float) -> str:
+    """Power level of a bucket: high by mean power, on the capacity preset when it is most of the time."""
+    capacity = b.capacity_s > b.seconds / 2
+    if (b.power_w or 0) >= high_w:
+        return "boost" if capacity else "high"
+    return "boost_low" if capacity else "low"
+
+
 def cop_flow(
     buckets: Sequence[CopBucket],
     flow_m3h: float | None,
@@ -344,7 +383,7 @@ def cop_flow(
                 b.elec_kwh,
                 b.hours,
                 _bin_of(b.outdoor),
-                "high" if (b.power_w or 0) >= high_w else "low",
+                _bucket_level(b, high_w),
             )
         )
     return _summarize(rows, min_hours)
@@ -368,11 +407,7 @@ def fit_loss(
     Off means: off during the whole slope window of the hour.
     """
     start = now - days * 86400
-    rows = [
-        h
-        for h in hours
-        if h.slope is not None and start <= h.t < now and h.w_low == 0 and h.w_high == 0 and h.w_boost == 0
-    ]
+    rows = [h for h in hours if h.slope is not None and start <= h.t < now and not any(h.w.values())]
     if len(rows) < min_hours:
         return None
     y = -capacity * np.array([h.slope for h in rows])
@@ -399,12 +434,11 @@ def cop_pond(
     for h in hours:
         if h.slope is None or not start <= h.t < now:
             continue
-        elec = h.w_low + h.w_high + h.w_boost  # kWh in one hour, averaged over the slope window
+        elec = sum(h.w.values())  # kWh in one hour, averaged over the slope window
         if elec < 0.05:
             continue
         heat = capacity * h.slope + loss.loss_kw(h.w_delta)
-        # boost counts as high: the COP by power has two levels
-        level = "high" if h.w_high + h.w_boost > h.w_low else "low"
+        level = max(h.w, key=h.w.__getitem__)  # the mode with the largest share of the electricity
         rows.append((heat, elec, 1.0, _bin_of(h.outdoor), level))
     return _summarize(rows, min_hours)
 

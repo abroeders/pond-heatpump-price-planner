@@ -1,9 +1,9 @@
 from core.preset import CapacityPreset, NoPreset, preset_strategy
 
 
-def test_capacity_preset_only_for_boost():
+def test_capacity_preset_only_for_the_capacity_modes():
     s = CapacityPreset("quiet_heat", "quick_heat")
-    assert s.preset("boost") == "quick_heat"
+    assert s.preset("boost") == s.preset("boost_low") == "quick_heat"  # boost_low <-> boost: no preset change
     assert [s.preset(m) for m in ("off", "low", "high")] == ["quiet_heat"] * 3
 
 

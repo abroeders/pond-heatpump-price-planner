@@ -7,6 +7,18 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+
+- Boost low: a fifth mode, the capacity preset at low power, chosen by the planner on cost. New option
+  `offset_boost_low`, a *Heating rate boost low* sensor and the mode state `boost_low`. Until it has been
+  learned its gain is 0.9 × that of low. A heat pump on the capacity preset below `high_w` now counts as boost
+  low instead of low, so low is no longer influenced by it (#64).
+- COP per state: `by_power` and `hours_by_power` of the COP sensors have four keys, `low`, `high`,
+  `boost_low` and `boost`. COP hours stored by an earlier version get their capacity-preset time from the
+  stored quarter samples on the first start (#64).
+- Cooling with and without the insulation cover in the card: the cooling coefficient sensor gets
+  `k_cover_used`, `k_cover_learned`, `cooling_open_k_day`, `cooling_cover_k_day` and `cover_saving` (#64).
+
 ### Changed
 
 - Installation guide: install from the Marketplace with *Add from link* (Home Assistant 2026.11 and

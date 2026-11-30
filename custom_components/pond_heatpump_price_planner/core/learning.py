@@ -15,13 +15,13 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from .model import BOOST_GAIN_RATIO, ModeClassifier, ModelParams
+from .model import BOOST_GAIN_RATIO, BOOST_LOW_GAIN_RATIO, ModeClassifier, ModelParams
 from .samples import Sample
 
 GAIN_BOUNDS = (0.02, 1.0)  # K/h per kW
 K_BOUNDS = (0.001, 0.05)  # 1/h
 OFFSET_BOUNDS = (-0.05, 0.05)  # K/h
-FITTED_MODES = ("low", "high", "boost")
+FITTED_MODES = ("low", "high", "boost", "boost_low")
 DEFAULT_HIGH_LOW_RATIO = 0.69  # gain_high / gain_low until high mode has been learned
 NIGHT_START, NIGHT_END = 19, 7  # local hours used for the cooling fit
 
@@ -36,16 +36,12 @@ class Hour:
     t: float
     pond: float
     outdoor: float
-    p_low: float  # mean power in low mode over the hour, kW (0 in quarters with another mode)
-    p_high: float  # same for high mode
-    p_boost: float  # same for boost mode
+    p: dict[str, float]  # per mode: mean power over the hour, kW (0 in quarters with another mode)
     cover: bool
     local_hour: int
     slope: float | None = None  # centred dT/dt in K/h over [h-2, h+2]
     # power and pond-outdoor difference averaged over the same window as the slope
-    w_low: float = 0.0
-    w_high: float = 0.0
-    w_boost: float = 0.0
+    w: dict[str, float] = field(default_factory=dict)  # per mode
     w_delta: float = 0.0
 
     @property
@@ -71,9 +67,10 @@ def hourly(samples: Sequence[Sample], tz: str, classifier: ModeClassifier) -> li
             t=t,
             pond=sum(s.pond for s in group) / n,
             outdoor=sum(s.outdoor for s in group) / n,
-            p_low=sum(s.power for s, m in zip(group, modes, strict=True) if m == "low") / 1000 / n,
-            p_high=sum(s.power for s, m in zip(group, modes, strict=True) if m == "high") / 1000 / n,
-            p_boost=sum(s.power for s, m in zip(group, modes, strict=True) if m == "boost") / 1000 / n,
+            p={
+                mode: sum(s.power for s, m in zip(group, modes, strict=True) if m == mode) / 1000 / n
+                for mode in FITTED_MODES
+            },
             cover=sum(s.cover for s in group) * 2 > n,
             local_hour=datetime.fromtimestamp(t, zone).hour,
         )
@@ -82,9 +79,7 @@ def hourly(samples: Sequence[Sample], tz: str, classifier: ModeClassifier) -> li
         if any(x is None for x, _ in window):
             continue
         h.slope = (window[-1][0].pond - window[0][0].pond) / 4.0
-        h.w_low = sum(x.p_low * w for x, w in window)
-        h.w_high = sum(x.p_high * w for x, w in window)
-        h.w_boost = sum(x.p_boost * w for x, w in window)
+        h.w = {mode: sum(x.p[mode] * w for x, w in window) for mode in FITTED_MODES}
         h.w_delta = sum((x.pond - x.outdoor) * w for x, w in window)
     return [hours[t] for t in sorted(hours)]
 
@@ -174,8 +169,11 @@ class SlowFit:
                     new.fitted.append(mode)
         if "gain_high" not in fit and "gain_low" in fit and params.learned_at is None:
             new.gain["high"] = new.gain["low"] * DEFAULT_HIGH_LOW_RATIO
+        # until boost (low) has been learned they follow high (low)
         if "boost" not in new.fitted:
-            new.gain["boost"] = new.gain["high"] * BOOST_GAIN_RATIO  # until boost has been learned
+            new.gain["boost"] = new.gain["high"] * BOOST_GAIN_RATIO
+        if "boost_low" not in new.fitted:
+            new.gain["boost_low"] = new.gain["low"] * BOOST_LOW_GAIN_RATIO
         new.offset = self._blend(params.offset, fit["offset"])
         self._update_powers(new, ctx)
         new.learned_at = ctx.now
@@ -193,7 +191,7 @@ class SlowFit:
 
         cols, names = [], []
         for mode in FITTED_MODES:
-            p = np.array([getattr(h, f"w_{mode}") for h in rows])
+            p = np.array([h.w[mode] for h in rows])
             if int((p > 0.05).sum()) >= self.min_mode_hours:
                 cols.append(p)
                 names.append(f"gain_{mode}")
@@ -217,6 +215,8 @@ class SlowFit:
             powers = sorted(s.power for s in window if ctx.classifier.mode(s.power, s.preset) == mode)
             if len(powers) >= 4 * self.min_mode_hours:
                 params.power[mode] = powers[len(powers) // 2] / 1000
+            elif mode == "boost_low" and "boost_low" not in params.fitted:
+                params.power[mode] = params.power["low"]  # until boost low has been learned it follows low
         params.samples_used = len(window)
 
 
@@ -240,7 +240,7 @@ class CoolingFit:
 
         gain = params.gain
         delta = np.array([h.w_delta for h in rows])
-        heat = [gain["low"] * h.w_low + gain["high"] * h.w_high + gain["boost"] * h.w_boost for h in rows]
+        heat = [sum(gain[mode] * h.w[mode] for mode in FITTED_MODES) for h in rows]
         y = np.array([h.slope - q - params.offset for h, q in zip(rows, heat, strict=True)])
         w = 0.5 ** (np.array([(ctx.now - h.t) / 86400 for h in rows]) / self.half_life_days)
         if float((w * delta).sum() / w.sum()) < self.min_delta:
