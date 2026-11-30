@@ -176,6 +176,39 @@ The level of an hour is the mode with the largest share of its electricity (`w` 
   - Model section: the boost low heating rate when it exists.
   - COP section: the four states, each with its hours, when present.
 
+### Cooling with and without the insulation cover
+
+The model learns cooling separately for an open pond (`k_open`) and with the cover (`k_cover`). The card
+shows only the coefficient for the current cover state today. It will show both, in a unit that is easy to
+read.
+
+- **Sensor:** *Cooling coefficient* keeps its state (k for the current cover state) and gets these attributes,
+  computed in the backend so the card stays simple:
+
+  | Attribute | Meaning |
+  |---|---|
+  | `k_open`, `k_cover` | as now; `k_cover` is `None` until learned |
+  | `k_cover_used` | the k the model uses with the cover: learned, or `k_open × 0.6` |
+  | `k_cover_learned` | whether `k_cover` has been learned |
+  | `cooling_open_k_day` | cooling in K/day without cover and without heating, at the current pond and outdoor temperature: `24 × (k_open × (pond − outdoor) − offset)` |
+  | `cooling_cover_k_day` | the same with `k_cover_used` |
+  | `cover_saving` | `1 − cooling_cover_k_day / cooling_open_k_day`, as a fraction |
+
+  The K/day values and the saving are `None` without a pond or outdoor temperature, or when the pond is not
+  warmer than the outside air (no cooling to show).
+- **Card, model section:** the single *Cooling* row becomes three rows:
+
+  ```
+  Cooling without cover  1.9 K/day (0.0120 /h)
+  Cooling with cover     1.1 K/day (0.0071 /h)  [estimate]
+  Cover saves            41 %
+  ```
+
+  - "estimate" (nl "schatting") appears while `k_cover` has not been learned.
+  - Without K/day values the rows show only the coefficient, and the saving row is hidden.
+  - The row of the current cover state is marked (bold), so it is clear which one the planner uses now.
+  - Translations en + nl.
+
 ## 9. Structure
 
 ```mermaid
@@ -255,6 +288,9 @@ stateDiagram-v2
 - **Safety:** below the band a plan mode boost_low is kept; far below never gives boost_low.
 - **Card:** boost_low bars, legend and colour; counts as running; parser accepts it; COP section shows four
   states.
+- **Cooling:** the sensor attributes in K/day and the saving, with a learned and an unlearned `k_cover`, and
+  `None` when the pond is not warmer than outside; the card shows both rows, the estimate marker, the marked
+  current state, and only coefficients without K/day values.
 - **Docs:** `configuration.md`, `entities.md`, `card.md`, `how-it-works.md`, architecture UML (classes,
   mode state diagram, design-principles table), changelog.
 
