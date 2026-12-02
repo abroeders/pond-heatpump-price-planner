@@ -121,7 +121,7 @@
         },
         "data_description": {
           "price_multiplier": "Effectieve prijs = prijs × vermenigvuldiger + opslag. Voor een kale beursprijs in Nederland: 1,21 en ongeveer 0,136.",
-          "feed_in_multiplier": "Waarde van eigen zonnestroom. Gelijk aan de inkoopprijs (1 en 0) betekent salderen: zon verandert het plan dan niet.",
+          "feed_in_multiplier": "Waarde van eigen zonnestroom: wat je per teruggeleverde kWh ontvangt, op basis van de ruwe prijs van de prijssensor.",
           "start_penalty": "Hoger: minder starts tegen iets hogere kosten.",
           "margin": "Het plan blijft zo ver binnen de band om voorspelfouten op te vangen.",
           "overshoot": "Het plan mag warmte boven de band opslaan als goedkope kwartieren voor dure komen, tot doel + dit × band. 1 = nooit boven de band.",

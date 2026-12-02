@@ -31,9 +31,11 @@ Yes. With a normal and an off-peak tariff, a small template sensor publishes bot
 [Price sensor for a day/night tariff](fixed-tariff.md). The planner then heats as much as possible in the
 off-peak hours. Without any price sensor it still saves by running at low power.
 
-**What happens with net metering?**
-With the default feed-in settings, own solar power is worth as much as bought power, and solar does not
-change the plan. Once net metering ends, set the feed-in options to what an exported kWh is worth.
+**How does solar power change the plan?**
+Own solar power is valued at what an exported kWh would earn, which is usually far less than the purchase
+price. Quarters with a solar surplus are therefore cheap, and the planner moves heating into them. Set the
+feed-in options to what you receive per exported kWh; see
+[Price and feed-in](configuration.md#price-and-feed-in).
 
 **What happens during a Home Assistant restart?**
 The samples, model and settings are stored. After the restart the planner plans again at once. The heat pump
