@@ -358,12 +358,14 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             return
         if entity_id == self.links.get(CONF_CLIMATE):
             self.flow.update(t, capacity=self._on_capacity_preset(state.attributes.get(ATTR_PRESET_MODE)))
+            self._refresh_measured(self.inputs.power_w())
         if entity_id in {self.links.get(k) for k in REPLAN_SOURCES} and _became_available(event):
             self.schedule_replan()  # a source came back: do not wait for the next quarter
         if entity_id == self.links.get(CONF_POWER):
             self.power.add(t, value)
             if value is not None:
                 self.flow.update(t, power=value)
+            self._refresh_measured(value)
             # started: drop the start setpoint at once. A stop is handled at the next quarter, so a short
             # power dip (e.g. defrosting) does not send the start setpoint.
             if self._running(value) and not self._started and self.data.decision is not None:
@@ -387,6 +389,19 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         outdoor_key = CONF_AIR_INLET if self.links.get(CONF_AIR_INLET) else CONF_OUTDOOR
         if entity_id == self.links.get(outdoor_key) and value is not None:
             self.flow.update(t, outdoor=value)
+
+    @callback
+    def _refresh_measured(self, power: float | None) -> None:
+        """Follow a start or stop at once in the measured mode and thermal power, not at the replan."""
+        measured = self.classifier.mode(power, self.preset())
+        d = self.data
+        if not d.updated or measured == d.measured_mode:  # before the first plan, the replan sets it
+            return
+        d.measured_mode = measured
+        d.thermal_power_w = thermal_power_w(
+            self.params, measured or "off", capacity_kwh_per_k(self.settings[SET_VOLUME])
+        )
+        self.async_set_updated_data(d)
 
     async def _on_quarter(self, now: datetime) -> None:
         t = now.timestamp()
