@@ -6,6 +6,13 @@ import { cardLanguage, localizer, type Localizer } from "./localize";
 import { CARD_LANGUAGES, DOMAIN, HEAT_PUMP_KEYS, SECTIONS, type CardConfig, type HomeAssistant } from "./types";
 
 const SENSOR_KEYS = ["water_in", "water_out", "air_in", "air_out", "power", "liquid", "gas", "pump_speed", "pump_power"];
+// the water flow may also follow a switch, e.g. that of the circulation pump
+const SWITCH_KEYS = ["flow"];
+
+function entityDomain(key: string): string | string[] {
+  if (SENSOR_KEYS.includes(key)) return "sensor";
+  return SWITCH_KEYS.includes(key) ? ["binary_sensor", "switch"] : "binary_sensor";
+}
 
 export function editorSchema(t: Localizer) {
   return [
@@ -24,7 +31,7 @@ export function editorSchema(t: Localizer) {
       title: "Heat pump",
       schema: HEAT_PUMP_KEYS.map((key) => ({
         name: key,
-        selector: { entity: { domain: SENSOR_KEYS.includes(key) ? "sensor" : "binary_sensor" } },
+        selector: { entity: { domain: entityDomain(key) } },
       })),
     },
   ];

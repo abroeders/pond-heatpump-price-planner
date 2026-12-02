@@ -118,7 +118,7 @@ heat_pump:                    # entities of the drawing, all optional
   liquid: sensor.heat_pump_condenser_temperature   # refrigerant after the heat exchanger
   gas: sensor.heat_pump_gas_out_temperature
   fan: binary_sensor.heat_pump_fan_active
-  flow: binary_sensor.heat_pump_circulation_active
+  flow: switch.circulation_pump  # a binary sensor or a switch
   compressor: binary_sensor.heat_pump_compressor_active
   pump_speed: sensor.circulation_pump_speed
   pump_power: sensor.circulation_pump_power
@@ -132,7 +132,7 @@ heat_pump:                    # entities of the drawing, all optional
 | `sections` | all, in the order above |
 | `language` | `auto`: the [language option](configuration.md#language) of the integration, or your profile language when that is automatic. The language sets the texts, dates (`vr 21 nov`) and numbers (`€ 0,33`); times are always 24-hour |
 | `heat_pump.water_in`, `water_out`, `air_in`, `power` | the entities linked in the integration |
-| `heat_pump.flow` | the circulation sensor linked in the integration; without it, the measured mode |
+| `heat_pump.flow` | the circulation sensor linked in the integration; without it, the measured mode. A binary sensor or a switch (e.g. of the circulation pump) |
 | `heat_pump.fan`, `compressor` | the measured mode of the planner (running at low, high, boost low or boost) |
 | other `heat_pump` keys | none (left out of the drawing) |
 
