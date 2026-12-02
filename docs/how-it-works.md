@@ -91,15 +91,22 @@ $$
 The planner minimises, over all mode sequences $m_0 \dots m_{N-1}$:
 
 $$
-\sum_t \Big( \text{cost}_{m_t,t} + \text{start penalty} \cdot [\text{start at } t] + w_1 d_t + w_2 d_t^2 \Big)
-\;-\; (T_N - T_{target}) \cdot v
+\sum_t \Big( \text{cost}_{m_t,t} + \text{start penalty} \cdot [\text{start at } t] + w_1 d_t + w_2 d_t^2 + w_3 o_t \Big)
+\;-\; (\min(T_N, T_{target} + \text{band}) - T_{target}) \cdot v
 $$
 
 - **Band penalty:** $d_t$ is how far the predicted temperature is outside the inner band
-  $[T_{target} - \text{band} + \text{margin},\; T_{target} + \text{band} - \text{margin}]$, with steep
+  $[T_{target} - \text{band} + \text{margin},\; T_{ceiling} - \text{margin}]$, with steep
   weights ($w_1$ = 5 €/K, $w_2$ = 500 €/K²). The band is a soft limit, so there is always a plan.
+- **Room above the band:** the ceiling is $T_{ceiling} = T_{target} + \text{overshoot} \cdot \text{band}$
+  (option `overshoot`, 1–2; 1 = the top of the band). Between the top of the band and the ceiling minus
+  the margin only a small penalty applies: $o_t$ is how far the temperature is above the band, with
+  $w_3$ = 0.01 €/K. The plan goes there only when it pays off: heat bought in cheap quarters before
+  expensive ones, or a start saved by one longer run. A warmer pond also loses more heat, which the model
+  already includes.
 - **Heat value:** $v$ is the value of heat left in the pond at the end (mean price × low power ÷ low heating
-  rate). It stops the plan from emptying the pond just before the horizon.
+  rate), counted only up to the top of the band. It stops the plan from emptying the pond just before the
+  horizon, without filling it up to the ceiling there.
 
 The minimum is found with dynamic programming over a temperature grid (0.02 K) and the previous mode,
 backwards from the horizon. The plan is then read forwards from the measured pond temperature. A 36-hour
@@ -126,7 +133,7 @@ Before the plan reaches the heat pump, these rules apply in order:
 | no pond temperature for 30 min | low |
 | more than 0.3 K below the band | boost when configured, otherwise high (low if high is not allowed) |
 | below the band | at least low; boost low from the plan is kept (the rules never choose it themselves) |
-| above the band | off |
+| above the ceiling (target + overshoot × band; the top of the band by default) | off |
 | no plan | simple thermostat |
 | otherwise | the plan |
 

@@ -9,7 +9,7 @@ All entities belong to one device per planner. Entity IDs are derived from the d
 
 | Key | Type | Meaning |
 |---|---|---|
-| `thermostat` | climate | the pond as a thermostat: current temperature = pond temperature, target temperature (5–28 °C, step 0.1), HVAC action *heating* when the applied mode is low or high and *idle* when off. Only the HVAC mode *heat* exists; whether the planner controls the heat pump is the `control` switch. Attributes: `mode`, `reason`, `reason_text`, `band`, `control`. |
+| `thermostat` | climate | the pond as a thermostat: current temperature = pond temperature, target temperature (5–28 °C, step 0.1), HVAC action *heating* when the applied mode is low or high and *idle* when off. Only the HVAC mode *heat* exists; whether the planner controls the heat pump is the `control` switch. Attributes: `mode`, `reason`, `reason_text`, `band`, `ceiling` (target + overshoot × band: above it the safety rule switches off), `control`. |
 
 Set the target with the thermostat card, the more-info dialog, `climate.set_temperature` or a voice assistant.
 Until version 0.1.0 the target was a number entity; it is removed automatically.

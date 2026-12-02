@@ -393,6 +393,8 @@ classDiagram
         +bool allow_high
         +bool allow_capacity
         +float preset_penalty
+        +float overshoot
+        +ceiling float
         +quarters int
         +allowed(mode) bool
     }
@@ -632,7 +634,7 @@ classDiagram
     class SafetyGuard {
         +SafetySettings settings
         -set _active
-        +decide(plan_mode, pond, pond_age, target, band, allow_high, allow_capacity, previous) Decision
+        +decide(plan_mode, pond, pond_age, target, band, ceiling, allow_high, allow_capacity, previous) Decision
     }
     class SafetySettings {
         +float far_below
@@ -727,8 +729,8 @@ stateDiagram-v2
     BelowBand --> FarBelow: pond < target − band − 0.3
     FarBelow --> BelowBand: pond ≥ target − band − 0.25
     BelowBand --> Plan: pond ≥ target − band + 0.05
-    Plan --> AboveBand: pond > target + band
-    AboveBand --> Plan: pond ≤ target + band − 0.05
+    Plan --> AboveBand: pond > ceiling
+    AboveBand --> Plan: pond ≤ ceiling − 0.05
     Plan --> NoData: pond unknown > 30 min
     NoData --> Plan: pond known
     Plan --> NoPlan: no valid plan
@@ -864,6 +866,7 @@ classDiagram
         +async_learn()
         +async_set_setting(key, value)
         +boost bool
+        +ceiling float
         +capacity bool
         +preset() Optional~str~
     }
