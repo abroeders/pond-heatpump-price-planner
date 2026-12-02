@@ -75,10 +75,11 @@ async def test_options_flow(hass: HomeAssistant, pond_states) -> None:
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
-    new = {**DEFAULT_OPTIONS, "price_multiplier": 1.21, "price_addition": 0.1357}
+    new = {**DEFAULT_OPTIONS, "price_multiplier": 1.21, "price_addition": 0.1357, "overshoot": 1.6}
     result = await hass.config_entries.options.async_configure(result["flow_id"], new)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["price_multiplier"] == 1.21
+    assert entry.options["overshoot"] == 1.6
 
 
 async def test_options_flow_with_presets(hass: HomeAssistant, pond_states) -> None:

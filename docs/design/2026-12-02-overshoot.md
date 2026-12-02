@@ -1,7 +1,7 @@
 # Overshoot: storing heat above the band
 
 - Issue: #69
-- Status: **draft**
+- Status: **approved**
 - Date: 2026-12-02
 - Follows: `2026-11-17-planner.md`
 
@@ -42,7 +42,9 @@ ceiling = target + overshoot × band        (overshoot 1.0–2.0, default 1.0 = 
 
 - **Small penalty** `PENALTY_OVERSHOOT` = € 0.01 per K per quarter: 0.1 K above the band for 6 h costs
   € 0.024. The planner only goes above the band when the price difference pays for that, the extra heat
-  loss of a warmer pond (already in the model) and the extra start, if any. It is a constant, not an option.
+  loss of a warmer pond (already in the model) and the extra start, if any. With flat prices it may still
+  go a little above the band when one longer run saves a start (start penalty). It is a constant, not an
+  option.
 - **Margin** applies at the lower edge and below the ceiling; between band and ceiling it does not apply.
 - **Heat value at the horizon:** the planner values the heat left at the end of the horizon at the mean
   price. Heat above `target + band` gets no value there, so the plan does not fill the pond up to the
@@ -61,6 +63,8 @@ ceiling = target + overshoot × band        (overshoot 1.0–2.0, default 1.0 = 
 | `climate.py` | attribute `ceiling` on the thermostat |
 | `docs/configuration.md`, `docs/how-it-works.md`, `docs/entities.md`, `docs/architecture.md` | option, behaviour, class and state diagrams |
 
+The nightly surcharge tuning keeps replaying without overshoot: it only compares surcharges.
+
 The penalty stays inside the planner (no new strategy class): it is one cost term of the dynamic
 programme, like the band penalty it extends.
 
@@ -68,7 +72,7 @@ programme, like the band penalty it extends.
 
 - Planner: with cheap quarters before expensive ones and `overshoot` 2.0, the plan goes above the band and
   stays at or below the ceiling; with `overshoot` 1.0 the plan is unchanged.
-- Planner: with flat prices and `overshoot` 2.0, the plan does not go above the band.
+- Planner: with flat prices, no start penalty and `overshoot` 2.0, the plan does not go above the band.
 - Planner: no filling above the band in the last quarters of the horizon.
 - Safety: `above_band` at the ceiling, not at the band edge; hysteresis below the ceiling.
 - Config flow: the option is offered and stored.

@@ -69,6 +69,7 @@ A solar forecast sensor is read from a `forecast` list with `w` (W) per entry, o
 | `base_load` | 300 W | 0–5000 W | household use that solar covers first | higher: less surplus for the heat pump |
 | `start_penalty` | 0.05 € | 0–1 € | cost the planner adds per start | higher: longer runs, fewer starts, slightly higher cost |
 | `margin` | 0.07 K | 0–0.2 K | the plan stays this far inside the band | higher: fewer safety interventions, a little less room to shift |
+| `overshoot` | 1 | 1–2 (× band) | the plan may store heat above the band, up to the ceiling target + overshoot × band | higher: more heat bought in cheap quarters before expensive ones, a slightly warmer pond and a little more heat loss; 1 = never above the band |
 | `allow_high` | on | on/off | the planner may use high power | off: never high, except as low when the pond is far below the band |
 | `surcharge_auto` | on | on/off | choose the expensive-quarter surcharge every night | off: use `surcharge` |
 | `surcharge` | 0 €/kWh | 0–2 €/kWh | planning-only surcharge on the most expensive 25 % of quarters | higher: avoids expensive quarters more, at a possibly higher real cost |

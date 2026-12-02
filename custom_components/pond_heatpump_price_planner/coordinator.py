@@ -55,6 +55,7 @@ from .const import (
     OPT_OFFSET_LOW,
     OPT_OFFSET_OFF,
     OPT_OFFSET_START,
+    OPT_OVERSHOOT,
     OPT_PRESET_CAPACITY,
     OPT_PRESET_EFFICIENT,
     OPT_RUN_THRESHOLD,
@@ -230,6 +231,12 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
     def target(self) -> float:
         """Target temperature, within the limits of the climate entity."""
         return min(max(float(self.settings[SET_TARGET]), TARGET_MIN), TARGET_MAX)
+
+    @property
+    def ceiling(self) -> float:
+        """Highest pond temperature the plan may store heat up to: target + overshoot × band."""
+        overshoot = min(max(float(self.options[OPT_OVERSHOOT]), 1.0), 2.0)
+        return round(self.target + overshoot * float(self.settings[SET_BAND]), 2)
 
     @property
     def params(self) -> ModelParams:
@@ -483,6 +490,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                     allow_high=bool(self.options[OPT_ALLOW_HIGH]),
                     allow_capacity=self.capacity,
                     preset_penalty=float(self.options[OPT_START_PENALTY]),
+                    overshoot=float(self.options[OPT_OVERSHOOT]),
                 )
                 try:
                     plan = await self.hass.async_add_executor_job(self.planner.make_plan, request)
@@ -494,6 +502,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                 pond_age=self.inputs.age(CONF_POND, now),
                 target=target,
                 band=band,
+                ceiling=self.ceiling,
                 allow_high=bool(self.options[OPT_ALLOW_HIGH]),
                 allow_capacity=self.capacity,
                 previous=self._last_mode or "off",

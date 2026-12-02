@@ -1,9 +1,11 @@
 """Cost-optimal schedule of off/low/high/boost/boost_low per quarter hour (dynamic programming).
 
 State: pond temperature on a grid and the previous mode. Costs: energy, a penalty per start, a penalty per
-preset change (into or out of the capacity preset) and a soft penalty for leaving the inner band. The heat
-left in the pond at the horizon has a value, so the plan does not empty the buffer just before the end.
-See docs/design/2026-11-17-planner.md and docs/design/2026-11-24-capacity-preset.md.
+preset change (into or out of the capacity preset), a strict penalty for leaving the inner band and a small
+one for storing heat above the band, up to the ceiling. The heat left in the pond at the horizon has a value
+(only up to the top of the band), so the plan does not empty the buffer just before the end.
+See docs/design/2026-11-17-planner.md, docs/design/2026-11-24-capacity-preset.md and
+docs/design/2026-12-02-overshoot.md.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ GRID_STEP = 0.02  # K (values are interpolated linearly between grid points)
 GRID_MARGIN = 1.5  # K beyond the band on both sides
 PENALTY_LINEAR = 5.0  # € per K outside the inner band, per quarter
 PENALTY_QUADRATIC = 500.0  # € per K², per quarter
+PENALTY_OVERSHOOT = 0.01  # € per K above the band (below the ceiling), per quarter
 
 
 @dataclass
@@ -42,6 +45,11 @@ class PlanRequest:
     allow_high: bool = True
     allow_capacity: bool = False
     preset_penalty: float = 0.05
+    overshoot: float = 1.0  # ceiling above the target, as a multiple of the band
+
+    @property
+    def ceiling(self) -> float:
+        return self.target + max(self.overshoot, 1.0) * self.band
 
     def allowed(self, mode: str) -> bool:
         if mode == "high":
@@ -96,13 +104,15 @@ class DynamicProgrammingPlanner:
         real_cost = request.costs.matrix(p)[:n]
         outdoor = np.asarray(request.outdoor[:n], dtype=float)
         lo = request.target - request.band + request.margin
-        hi = request.target + request.band - request.margin
+        top = request.target + request.band
+        hi = request.ceiling - request.margin
         k = p.k(request.cover)
         rates = np.array([p.rate(m) for m in MODES])
 
         # value of heat at the horizon: what it would cost to deliver in low mode at the mean price
         heat_value = float(np.mean(request.costs.price[:n])) * p.power["low"] / max(rates[1], 1e-6)
-        value = np.tile(-(grid - request.target) * heat_value, (len(MODES), 1))
+        # heat above the band is worth nothing there, so the plan does not fill up to the ceiling at the end
+        value = np.tile(-(np.minimum(grid, top) - request.target) * heat_value, (len(MODES), 1))
         policy = np.zeros((n, len(MODES), grid.size), dtype=np.int8)
 
         for t in range(n - 1, -1, -1):
@@ -117,7 +127,7 @@ class DynamicProgrammingPlanner:
                         cost[t, m]
                         + (request.start_penalty if starting else 0.0)
                         + (request.preset_penalty if _preset_change(MODES[prev], MODES[m]) else 0.0)
-                        + self._penalty(t_next, lo, hi)
+                        + self._penalty(t_next, lo, hi, top)
                         + _interp_uniform(t_next, grid[0], value[m])
                     )
                     better = total < nxt[prev]
@@ -130,13 +140,15 @@ class DynamicProgrammingPlanner:
     @staticmethod
     def _grid(request: PlanRequest) -> np.ndarray:
         low = min(request.target - request.band, request.pond) - GRID_MARGIN
-        high = max(request.target + request.band, request.pond) + GRID_MARGIN
+        high = max(request.ceiling, request.pond) + GRID_MARGIN
         return np.arange(low, high + GRID_STEP / 2, GRID_STEP)
 
     @staticmethod
-    def _penalty(temp: np.ndarray, lo: float, hi: float) -> np.ndarray:
+    def _penalty(temp: np.ndarray, lo: float, hi: float, top: float) -> np.ndarray:
+        """Strict below lo and above hi; small between the top of the band and hi (the overshoot zone)."""
         d = np.maximum(lo - temp, 0.0) + np.maximum(temp - hi, 0.0)
-        return PENALTY_LINEAR * d + PENALTY_QUADRATIC * d * d
+        over = np.clip(temp - top, 0.0, max(hi - top, 0.0))
+        return PENALTY_LINEAR * d + PENALTY_QUADRATIC * d * d + PENALTY_OVERSHOOT * over
 
     @staticmethod
     def _read_out(request, grid, policy, cost, outdoor, n) -> Plan:

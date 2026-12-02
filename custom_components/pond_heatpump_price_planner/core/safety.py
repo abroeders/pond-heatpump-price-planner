@@ -54,6 +54,7 @@ class SafetyGuard:
         pond_age: float,
         target: float,
         band: float,
+        ceiling: float | None = None,
         allow_high: bool = True,
         allow_capacity: bool = False,
         previous: str = "off",
@@ -62,7 +63,8 @@ class SafetyGuard:
         if pond is None or pond_age > s.stale_after:
             return Decision("low", NO_POND_TEMPERATURE)
 
-        lower, upper = target - band, target + band
+        lower = target - band
+        upper = max(ceiling, target + band) if ceiling is not None else target + band
         h = s.hysteresis
         far = self._limit(FAR_BELOW_BAND, pond < lower - s.far_below, pond >= lower - s.far_below + h)
         below = self._limit(BELOW_BAND, pond < lower, pond >= lower + h)

@@ -251,3 +251,15 @@ def test_shortfall_raises_a_repair_after_two_hours():
     assert s.observe("low", 2000) == (True, False)
     assert s.observe("low", 2000 + 7199) == (True, False)
     assert s.observe("low", 2000 + 7200) == (True, True)
+
+
+def test_above_band_at_the_ceiling_not_at_the_band_edge():
+    g = SafetyGuard()
+    assert decide(g, 15.3, "low", ceiling=15.5) == Decision("low", PLAN)
+    assert decide(g, 15.51, "low", ceiling=15.5) == Decision("off", ABOVE_BAND)
+    assert decide(g, 15.47, "low", ceiling=15.5).reason == ABOVE_BAND  # hysteresis below the ceiling
+    assert decide(g, 15.45, "low", ceiling=15.5).reason == PLAN
+
+
+def test_ceiling_below_the_band_edge_is_ignored():
+    assert decide(SafetyGuard(), 15.2, "low", ceiling=15.0) == Decision("low", PLAN)
