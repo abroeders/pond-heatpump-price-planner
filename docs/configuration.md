@@ -64,7 +64,7 @@ A solar forecast sensor is read from a `forecast` list with `w` (W) per entry, o
 | [`price_addition`](#price-and-feed-in) | 0 | −2–2 €/kWh | see above | as above |
 | [`forecast_multiplier`](#price-and-feed-in) | 1 | 0–10 | the same for the price forecast sensor | – |
 | [`forecast_addition`](#price-and-feed-in) | 0 | −2–2 €/kWh | the same for the price forecast sensor | – |
-| [`feed_in_multiplier`](#price-and-feed-in) | 1 | 0–10 | value of own solar power = price × multiplier + addition | applied to the raw price, not to the effective price; for net metering use the same values as `price_*` |
+| [`feed_in_multiplier`](#price-and-feed-in) | 1 | 0–10 | value of own solar power = price × multiplier + addition | applied to the raw price, not to the effective price; should give what you receive per exported kWh |
 | [`feed_in_addition`](#price-and-feed-in) | 0 | −2–2 €/kWh | see above | – |
 | [`base_load`](#solar-surplus) | 300 W | 0–5000 W | household use that solar covers first | higher: less surplus for the heat pump |
 | [`start_penalty`](#planner-tuning) | 0.05 € | 0–1 € | cost the planner adds per start | higher: longer runs, fewer starts, slightly higher cost |
@@ -115,17 +115,14 @@ The planner works with an effective price per kWh. All six options have the form
   covers ([how it works](how-it-works.md#cost-per-quarter)).
   - **No effect** without a surplus sensor (see [Solar surplus](#solar-surplus)), and also when there is
     no surplus in a quarter, for example at night.
-  - **Default (1 and 0)** values own solar power at the raw price. When the price options are also at
-    their defaults, own solar power costs the same as bought power, so the surplus sensor, the solar
-    forecast and `base_load` do not change the plan. This is the net metering case; see the
-    [FAQ](faq.md). If the price options are not at their defaults, the raw price is lower than the
-    purchase price and solar does make quarters with surplus cheaper.
-  - **Net metering:** set `feed_in_multiplier` and `feed_in_addition` to the same values as
-    `price_multiplier` and `price_addition`. Own solar power then costs the same as bought power in every
-    quarter, and solar does not change the plan.
-  - **Choose** the value of an exported kWh: what you get for an exported kWh, because that is what
-    using it yourself gives up. Multiplier 0 and addition 0 when you receive nothing, so that solar surplus
-    costs nothing; multiplier 0 and addition 0.07 for a fixed feed-in tariff of 0.07 €/kWh.
+  - **Default (1 and 0)** values own solar power at the raw price: the bare exchange price with a
+    dynamic contract that pays the exchange price for feed-in.
+  - **Choose** what you receive for an exported kWh, because that is what using it yourself gives up.
+    Examples: 1 and −0.02 for "exchange price minus 2 cents"; 0 and 0.07 for a fixed feed-in tariff of
+    0.07 €/kWh; 0 and 0 when you receive nothing, so that solar surplus costs nothing. A negative result
+    (negative exchange prices, feed-in costs) is allowed: using the surplus then earns money.
+  - The larger the gap between the purchase price and the feed-in value, the more the plan moves heating
+    into quarters with a solar surplus.
 
 ### Solar surplus
 
@@ -150,12 +147,10 @@ value instead of the purchase price. It does not change the thermal model.
   - **No effect** with the types `grid_export` and `grid_net` when there is no solar forecast sensor: the
     sensor already shows what is left after the household. With a forecast sensor it is still subtracted
     from the forecast.
-  - **No effect** without a surplus sensor, and with net metering settings, as described in
-    [Price and feed-in](#price-and-feed-in).
+  - **No effect** without a surplus sensor.
   - **Choose** the typical use of your household while the sun shines (fridge, standby, circulation, other
     pumps), not the peak. Too high: the surplus is underestimated; too low: it is overestimated, and the planner
-    counts on solar that the household uses. Either only matters when solar has a value other than the
-    purchase price (default 300 W).
+    counts on solar that the household uses (default 300 W).
 
 ### Planner tuning
 

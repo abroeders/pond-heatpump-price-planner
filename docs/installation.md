@@ -106,8 +106,7 @@ see [Price sensor for a day/night tariff](fixed-tariff.md).
 | Type of this sensor | what the sensor measures (see [configuration](configuration.md#solar-surplus-sensor-types)) | – |
 | Solar forecast sensor | hourly PV forecast (Forecast.Solar, Solcast or similar) | the surplus only counts for the current quarter |
 
-With net metering (feed-in worth the same as purchase), solar does not change the plan. You can leave this
-step empty until net metering ends.
+Without solar panels, leave this step empty.
 
 ### Step 4: COP (optional)
 
@@ -146,9 +145,9 @@ kWh. Open the options (*Configure* on the integration).
 
 Use the same values for the price forecast sensor if it shows the same kind of price.
 
-**Feed-in** (only with solar). The defaults (1 and 0) mean net metering: own solar power is worth as much
-as bought power. Without net metering, set the feed-in multiplier and addition so that they give what you
-receive per exported kWh, e.g. 1 and −0.02 for "exchange price minus 2 cents" on a bare exchange price
+**Feed-in** (only with solar). Set the feed-in multiplier and addition so that they give what you
+receive per exported kWh. They apply to the raw price of the price sensor. The defaults (1 and 0) give the
+bare price; use e.g. 1 and −0.02 for "exchange price minus 2 cents" on a bare exchange price
 sensor.
 
 ## 6. Dry run (one week)

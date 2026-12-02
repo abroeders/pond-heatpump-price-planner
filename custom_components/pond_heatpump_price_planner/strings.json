@@ -121,7 +121,7 @@
         },
         "data_description": {
           "price_multiplier": "Effective price = price × multiplier + addition. For a bare exchange price in the Netherlands: 1.21 and about 0.136.",
-          "feed_in_multiplier": "Value of own solar power. Equal to the purchase price (1 and 0) means net metering: solar then does not change the plan.",
+          "feed_in_multiplier": "Value of own solar power: what you receive per exported kWh, from the raw price of the price sensor.",
           "start_penalty": "Higher: fewer starts at a slightly higher cost.",
           "margin": "The plan stays this far inside the band to absorb prediction errors.",
           "overshoot": "The plan may store heat above the band when cheap quarters come before expensive ones, up to target + this × band. 1 = never above the band.",
