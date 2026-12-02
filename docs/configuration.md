@@ -60,20 +60,20 @@ A solar forecast sensor is read from a `forecast` list with `w` (W) per entry, o
 
 | Key | Default | Range | Meaning | Effect of changing it |
 |---|---|---|---|---|
-| `price_multiplier` | 1 | 0–10 | effective price = price × multiplier + addition | must give your real price per kWh; wrong values make high power look cheaper or dearer than it is |
-| `price_addition` | 0 | −2–2 €/kWh | see above | as above |
-| `forecast_multiplier` | 1 | 0–10 | the same for the price forecast sensor | – |
-| `forecast_addition` | 0 | −2–2 €/kWh | the same for the price forecast sensor | – |
-| `feed_in_multiplier` | 1 | 0–10 | value of own solar power = price × multiplier + addition | 1 and 0 = net metering: solar does not change the plan |
-| `feed_in_addition` | 0 | −2–2 €/kWh | see above | – |
-| `base_load` | 300 W | 0–5000 W | household use that solar covers first | higher: less surplus for the heat pump |
-| `start_penalty` | 0.05 € | 0–1 € | cost the planner adds per start | higher: longer runs, fewer starts, slightly higher cost |
-| `margin` | 0.07 K | 0–0.2 K | the plan stays this far inside the band | higher: fewer safety interventions, a little less room to shift |
-| `overshoot` | 1 | 1–2 (× band) | the plan may store heat above the band, up to the ceiling target + overshoot × band | higher: more heat bought in cheap quarters before expensive ones, a slightly warmer pond and a little more heat loss; 1 = never above the band |
-| `allow_high` | on | on/off | the planner may use high power | off: never high, except as low when the pond is far below the band |
-| `surcharge_auto` | on | on/off | choose the expensive-quarter surcharge every night | off: use `surcharge` |
-| `surcharge` | 0 €/kWh | 0–2 €/kWh | planning-only surcharge on the most expensive 25 % of quarters | higher: avoids expensive quarters more, at a possibly higher real cost |
-| `horizon` | 36 h | 6–48 h | how far ahead the planner looks | limited by the available prices |
+| [`price_multiplier`](#price-and-feed-in) | 1 | 0–10 | effective price = price × multiplier + addition | must give your real price per kWh; wrong values make high power look cheaper or dearer than it is |
+| [`price_addition`](#price-and-feed-in) | 0 | −2–2 €/kWh | see above | as above |
+| [`forecast_multiplier`](#price-and-feed-in) | 1 | 0–10 | the same for the price forecast sensor | – |
+| [`forecast_addition`](#price-and-feed-in) | 0 | −2–2 €/kWh | the same for the price forecast sensor | – |
+| [`feed_in_multiplier`](#price-and-feed-in) | 1 | 0–10 | value of own solar power = price × multiplier + addition | applied to the raw price, not to the effective price; for net metering use the same values as `price_*` |
+| [`feed_in_addition`](#price-and-feed-in) | 0 | −2–2 €/kWh | see above | – |
+| [`base_load`](#solar-surplus) | 300 W | 0–5000 W | household use that solar covers first | higher: less surplus for the heat pump |
+| [`start_penalty`](#planner-tuning) | 0.05 € | 0–1 € | cost the planner adds per start | higher: longer runs, fewer starts, slightly higher cost |
+| [`margin`](#planner-tuning) | 0.07 K | 0–0.2 K | the plan stays this far inside the band | higher: fewer safety interventions, a little less room to shift |
+| [`overshoot`](#planner-tuning) | 1 | 1–2 (× band) | the plan may store heat above the band, up to the ceiling target + overshoot × band | higher: more heat bought in cheap quarters before expensive ones, a slightly warmer pond and a little more heat loss; 1 = never above the band |
+| [`allow_high`](#planner-tuning) | on | on/off | the planner may use high power | off: never high, except as low when the pond is far below the band |
+| [`surcharge_auto`](#planner-tuning) | on | on/off | choose the expensive-quarter surcharge every night | off: use `surcharge` |
+| [`surcharge`](#planner-tuning) | 0 €/kWh | 0–2 €/kWh | planning-only surcharge on the most expensive 25 % of quarters | higher: avoids expensive quarters more, at a possibly higher real cost |
+| [`horizon`](#planner-tuning) | 36 h | 6–48 h | how far ahead the planner looks | limited by the available prices |
 | `offset_off` | −2 K | −5–5 K | setpoint offset from the inlet temperature for off | must switch the compressor off |
 | `offset_low` | 0 K | −5–5 K | offset for low | must give the lowest stable power |
 | `offset_high` | +1 K | −5–5 K | offset for high | must give full power |
@@ -92,6 +92,114 @@ A solar forecast sensor is read from a `forecast` list with `w` (W) per entry, o
 | `preset_capacity` | empty | the heat pump's presets | preset for boost and boost low: more power, lower COP | set both presets, and two different ones, to enable boost and boost low |
 
 Saving the options restarts the planner. The learned model and the stored data are kept.
+
+### Price and feed-in
+
+The planner works with an effective price per kWh. All six options have the form
+*value × multiplier + addition*, with the price in €/kWh as the sensor reports it.
+
+- **`price_multiplier`, `price_addition`:** turn the price of the price sensor into what you pay per kWh.
+  Typical: a bare exchange price with a multiplier for VAT and an addition for supplier margin and energy
+  tax. The result is the purchase price in the cost per quarter
+  ([how it works](how-it-works.md#cost-per-quarter)). The multiplier also changes how much a start penalty or a
+  surcharge weighs against the energy cost. Without a price sensor there is no price and these options have no effect. Choose them so
+  that the cost the planner reports matches your bill per kWh.
+- **`forecast_multiplier`, `forecast_addition`:** the same transformation for quarters that come from the
+  price forecast sensor, which can report a different kind of price than the price sensor. They apply only
+  after the last known price, so they have no effect without a price forecast sensor. Choose them so that
+  forecast prices are comparable to the transformed prices of the price sensor.
+- **`feed_in_multiplier`, `feed_in_addition`:** the value of a kWh of own solar power that the heat pump
+  uses instead of buying it. The value is the *raw* price of the sensor × `feed_in_multiplier` +
+  `feed_in_addition`, so the price options above are not applied to it, and for forecast quarters the raw
+  forecast price is used. The planner uses it for the part of the heat pump power that the solar surplus
+  covers ([how it works](how-it-works.md#cost-per-quarter)).
+  - **No effect** without a surplus sensor (see [Solar surplus](#solar-surplus)), and also when there is
+    no surplus in a quarter, for example at night.
+  - **Default (1 and 0)** values own solar power at the raw price. When the price options are also at
+    their defaults, own solar power costs the same as bought power, so the surplus sensor, the solar
+    forecast and `base_load` do not change the plan. This is the net metering case; see the
+    [FAQ](faq.md). If the price options are not at their defaults, the raw price is lower than the
+    purchase price and solar does make quarters with surplus cheaper.
+  - **Net metering:** set `feed_in_multiplier` and `feed_in_addition` to the same values as
+    `price_multiplier` and `price_addition`. Own solar power then costs the same as bought power in every
+    quarter, and solar does not change the plan.
+  - **Choose** the value of an exported kWh: what you get for an exported kWh, because that is what
+    using it yourself gives up. Multiplier 0 and addition 0 when you receive nothing, so that solar surplus
+    costs nothing; multiplier 0 and addition 0.07 for a fixed feed-in tariff of 0.07 €/kWh.
+
+### Solar surplus
+
+The surplus is the solar power that the heat pump can use instead of grid power, in kW per quarter. It
+enters the plan only through the cost, as the part of the heat pump power that is valued at the feed-in
+value instead of the purchase price. It does not change the thermal model.
+
+- **Surplus sensor and type:** without a surplus sensor the planner assumes no solar: every quarter is
+  valued at the purchase price, and the solar forecast and `base_load` are not used. The type tells how to
+  read the sensor, see [Solar surplus sensor types](#solar-surplus-sensor-types). The sensor only gives the
+  current quarter. If it is unavailable, the current quarter is taken from the solar forecast, when there is one.
+- **Solar forecast sensor:** gives the expected PV production per quarter, so that later quarters can have
+  a surplus too. The forecast for the current quarter and the measured surplus give a ratio (limited to
+  0.2–3) that scales the forecast; this fades out over 2 h
+  ([how it works](how-it-works.md#inputs-per-quarter)). Without a forecast sensor, later quarters have no
+  surplus. A forecast without a surplus sensor is not used. The forecast must show PV production (W or kWh), not a
+  surplus: the planner subtracts the base load.
+- **`base_load`:** the household use that solar covers first, in W. The planner subtracts it from the
+  measured PV power (type `pv_power` only) and from every forecast quarter, so only what remains counts as
+  surplus. With the forecast sensor it also takes part in the ratio: it is added back to the measured
+  surplus before comparing it with the forecast.
+  - **No effect** with the types `grid_export` and `grid_net` when there is no solar forecast sensor: the
+    sensor already shows what is left after the household. With a forecast sensor it is still subtracted
+    from the forecast.
+  - **No effect** without a surplus sensor, and with net metering settings, as described in
+    [Price and feed-in](#price-and-feed-in).
+  - **Choose** the typical use of your household while the sun shines (fridge, standby, circulation, other
+    pumps), not the peak. Too high: the surplus is underestimated; too low: it is overestimated, and the planner
+    counts on solar that the household uses. Either only matters when solar has a value other than the
+    purchase price (default 300 W).
+
+### Planner tuning
+
+These options tune how the plan trades cost against starts and staying inside the band. They do not change
+the learned model.
+
+- **`start_penalty`:** a cost in € that the planner adds to every start from off. It keeps the plan
+  from many short runs
+  ([how it works](how-it-works.md#optimisation)). It is not part of the reported cost. It is also the
+  penalty for a change between a capacity mode and low or high ([Boost](#boost-capacity-preset)), and it is
+  used in the nightly replay that chooses the surcharge. With a flat price there is no reason to start and
+  stop, so it has little effect. Raise it when your heat pump starts too often, for example to 0.10–0.20 €;
+  0 allows a start for any saving.
+- **`margin`:** the plan keeps the predicted temperature this far inside the band, at the bottom and at the
+  top of the room above the band. The band itself is not changed. It absorbs prediction errors, so that
+  the safety rules ([how it works](how-it-works.md#5-safety-and-control)), which act at the real band edges,
+  rarely have to step in. Raise it if the safety rules often step in; lower it to give the plan more room. With a very narrow band a high margin leaves little room.
+- **`overshoot`:** how far above the band the plan may store heat, as a multiple of the band: the ceiling is
+  target + `overshoot` × band. 1 means never above the band. The ceiling is also where the safety rules
+  switch the heat pump off. It only has an effect when a warmer pond saves money, that is when prices
+  differ enough between quarters, and it does so at the cost of a little extra heat loss
+  ([how it works](how-it-works.md#optimisation)). Start with 1; try 1.5 when the price differences are
+  large and a warmer pond is acceptable. Together with the band setting it decides the maximum temperature
+  of your pond.
+- **`allow_high`:** when off, the planner and the safety rules do not choose high (and not boost). Low is
+  used instead, also when the pond is far below the band. Boost low stays available with both presets set.
+  Use it when high power is not wanted, for example because it runs the heat pump inefficiently or loudly.
+- **`surcharge_auto`, `surcharge`:** a planning-only surcharge in €/kWh on the purchase price of the most
+  expensive 25 % of the quarters of each 24 h block. It makes the planner avoid them more than the real
+  price asks. Reported costs use the real prices. It is added to the purchase price only, not to the
+  feed-in value.
+  - With `surcharge_auto` on, a replay of the last 14 days chooses the surcharge every night out of 0, 0.15,
+    0.30, 0.50 and 1.00 €/kWh by the lowest real cost; see
+    [how it works](how-it-works.md#expensive-quarter-surcharge). `surcharge` is then not used. The replay
+    uses `start_penalty` and `horizon`, no solar, and needs about a day of samples with prices; without it
+    the surcharge is 0.
+  - With `surcharge_auto` off, `surcharge` is used as it is. It has no effect when it is 0, and with a flat
+    price.
+  - Leave `surcharge_auto` on unless you want a fixed bias towards cheap quarters.
+- **`horizon`:** how many hours ahead the planner looks, at most. The real length is the shorter of this and
+  the hours with a known or forecast price: without a price forecast sensor, the horizon ends at
+  the last known price. With fewer than 4 h of prices, the missing quarters are filled with the mean price. A longer horizon than your prices therefore has no effect. It also sets the lookahead of the
+  surcharge replay. The default 36 h covers a day-ahead market; use more only with a price forecast
+  sensor. A shorter horizon follows the nearest prices only.
 
 ### Language
 
