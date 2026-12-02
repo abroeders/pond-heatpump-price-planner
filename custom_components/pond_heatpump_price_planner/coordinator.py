@@ -55,6 +55,7 @@ from .const import (
     OPT_OFFSET_LOW,
     OPT_OFFSET_OFF,
     OPT_OFFSET_START,
+    OPT_OVERSHOOT,
     OPT_PRESET_CAPACITY,
     OPT_PRESET_EFFICIENT,
     OPT_RUN_THRESHOLD,
@@ -232,6 +233,12 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         return min(max(float(self.settings[SET_TARGET]), TARGET_MIN), TARGET_MAX)
 
     @property
+    def ceiling(self) -> float:
+        """Highest pond temperature the plan may store heat up to: target + overshoot × band."""
+        overshoot = min(max(float(self.options[OPT_OVERSHOOT]), 1.0), 2.0)
+        return round(self.target + overshoot * float(self.settings[SET_BAND]), 2)
+
+    @property
     def params(self) -> ModelParams:
         return self.store.params
 
@@ -358,12 +365,14 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             return
         if entity_id == self.links.get(CONF_CLIMATE):
             self.flow.update(t, capacity=self._on_capacity_preset(state.attributes.get(ATTR_PRESET_MODE)))
+            self._refresh_measured(self.inputs.power_w())
         if entity_id in {self.links.get(k) for k in REPLAN_SOURCES} and _became_available(event):
             self.schedule_replan()  # a source came back: do not wait for the next quarter
         if entity_id == self.links.get(CONF_POWER):
             self.power.add(t, value)
             if value is not None:
                 self.flow.update(t, power=value)
+            self._refresh_measured(value)
             # started: drop the start setpoint at once. A stop is handled at the next quarter, so a short
             # power dip (e.g. defrosting) does not send the start setpoint.
             if self._running(value) and not self._started and self.data.decision is not None:
@@ -387,6 +396,19 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         outdoor_key = CONF_AIR_INLET if self.links.get(CONF_AIR_INLET) else CONF_OUTDOOR
         if entity_id == self.links.get(outdoor_key) and value is not None:
             self.flow.update(t, outdoor=value)
+
+    @callback
+    def _refresh_measured(self, power: float | None) -> None:
+        """Follow a start or stop at once in the measured mode and thermal power, not at the replan."""
+        measured = self.classifier.mode(power, self.preset())
+        d = self.data
+        if not d.updated or measured == d.measured_mode:  # before the first plan, the replan sets it
+            return
+        d.measured_mode = measured
+        d.thermal_power_w = thermal_power_w(
+            self.params, measured or "off", capacity_kwh_per_k(self.settings[SET_VOLUME])
+        )
+        self.async_set_updated_data(d)
 
     async def _on_quarter(self, now: datetime) -> None:
         t = now.timestamp()
@@ -468,6 +490,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                     allow_high=bool(self.options[OPT_ALLOW_HIGH]),
                     allow_capacity=self.capacity,
                     preset_penalty=float(self.options[OPT_START_PENALTY]),
+                    overshoot=float(self.options[OPT_OVERSHOOT]),
                 )
                 try:
                     plan = await self.hass.async_add_executor_job(self.planner.make_plan, request)
@@ -479,6 +502,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                 pond_age=self.inputs.age(CONF_POND, now),
                 target=target,
                 band=band,
+                ceiling=self.ceiling,
                 allow_high=bool(self.options[OPT_ALLOW_HIGH]),
                 allow_capacity=self.capacity,
                 previous=self._last_mode or "off",

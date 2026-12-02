@@ -434,3 +434,19 @@ async def test_shortfall_attribute_and_repair_issue_show_and_clear(hass: HomeAss
     attributes = state(hass, "sensor", "mode").attributes
     assert attributes["shortfall"] is False and attributes["shortfall_since"] is None
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_start_updates_thermal_power_without_waiting_for_the_quarter(
+    hass: HomeAssistant, pond_states
+) -> None:
+    from .conftest import POWER
+
+    entry = await setup(hass)
+    hass.data["_entry_id"] = entry.entry_id
+    await entry.runtime_data.async_replan()
+    await hass.async_block_till_done()
+    assert state(hass, "sensor", "thermal_power").attributes["mode"] == "off"
+
+    hass.states.async_set(POWER, "900", {"device_class": "power", "unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    assert state(hass, "sensor", "thermal_power").attributes["mode"] == "high"

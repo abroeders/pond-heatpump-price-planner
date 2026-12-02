@@ -206,3 +206,35 @@ def test_preset_penalty_limits_switching_between_presets():
     costly = plan(price, outdoor=-8.0, params=params, allow_capacity=True, preset_penalty=1.0)
     assert changes(costly) <= changes(free)
     assert changes(costly) <= 2
+
+
+def test_overshoot_stores_heat_above_the_band_before_an_expensive_block():
+    price = [0.30] * 48 + [0.60] * 48 + [0.30] * 48
+    same = plan(price)
+    over = plan(price, overshoot=2.0)
+    assert max(same.temps) <= 15.25
+    assert max(over.temps) > 15.25 + 0.02
+    assert max(over.temps) <= 15.5
+    assert sum(m != "off" for m in over.modes[48:96]) < sum(m != "off" for m in same.modes[48:96])
+
+
+def test_overshoot_1_is_todays_behaviour():
+    price = block_price()
+    assert plan(price, overshoot=1.0).modes == plan(price).modes
+
+
+def test_overshoot_not_used_with_flat_prices_unless_it_saves_a_start():
+    assert max(plan([0.30] * N, overshoot=2.0, start_penalty=0.0).temps) <= 15.25
+    # with a start penalty, a longer run above the band may replace a start
+    assert max(plan([0.30] * N, overshoot=2.0).temps) <= 15.5
+
+
+def test_overshoot_does_not_fill_up_at_the_end_of_the_horizon():
+    price = [0.30] * (N - 8) + [0.10] * 8  # cheap at the very end, nothing expensive after
+    p = plan(price, overshoot=2.0)
+    assert max(p.temps[-8:]) <= 15.25
+
+
+def test_ceiling():
+    assert request([0.3], overshoot=2.0).ceiling == pytest.approx(15.5)
+    assert request([0.3], overshoot=0.5).ceiling == pytest.approx(15.25)

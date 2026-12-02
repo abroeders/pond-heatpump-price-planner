@@ -32,6 +32,7 @@ OPT_FEED_IN_ADDITION = "feed_in_addition"
 OPT_BASE_LOAD = "base_load"
 OPT_START_PENALTY = "start_penalty"
 OPT_MARGIN = "margin"
+OPT_OVERSHOOT = "overshoot"
 OPT_ALLOW_HIGH = "allow_high"
 OPT_SURCHARGE_AUTO = "surcharge_auto"
 OPT_SURCHARGE = "surcharge"
@@ -69,6 +70,7 @@ DEFAULT_OPTIONS = {
     OPT_BASE_LOAD: 300,
     OPT_START_PENALTY: 0.05,
     OPT_MARGIN: 0.07,
+    OPT_OVERSHOOT: 1.0,
     OPT_ALLOW_HIGH: True,
     OPT_SURCHARGE_AUTO: True,
     OPT_SURCHARGE: 0.0,

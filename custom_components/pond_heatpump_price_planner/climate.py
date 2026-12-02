@@ -60,6 +60,7 @@ class PondThermostat(PlannerEntity, ClimateEntity):
                 "thermostat", "reason", decision.reason if decision else None
             ),
             "band": self.coordinator.settings[SET_BAND],
+            "ceiling": self.coordinator.ceiling,
             "control": bool(self.coordinator.settings[SET_CONTROL]),
             "shortfall": data.shortfall,
             "shortfall_since": (
