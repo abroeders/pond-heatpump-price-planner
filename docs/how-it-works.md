@@ -76,7 +76,10 @@ immediate.
 - **Outdoor temperature:** the hourly forecast, corrected towards the outdoor sensor. The correction fades
   out over 6 h.
 - **Solar surplus (optional):** the current quarter from the surplus sensor, later quarters from the solar
-  forecast. The forecast is scaled to the measurement, and the scaling fades out over 2 h.
+  forecast. The household base load (option `base_load`) is subtracted from the measured PV power (sensor
+  type `pv_power` only) and from every forecast quarter. The forecast is scaled to the measurement: the
+  ratio compares the forecast for the current quarter with the measured surplus plus the base load, so the
+  base load is added back to the measured surplus. The scaling fades out over 2 h.
 
 ### Cost per quarter
 
