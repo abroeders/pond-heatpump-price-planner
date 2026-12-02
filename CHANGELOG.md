@@ -7,6 +7,21 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2026.12.0] - 2026-12-02
+
+### Added
+
+- Room above the band: new option `overshoot` (1–2 × band, default 1). The planner may store heat above the
+  band, up to target + overshoot × band, when cheap quarters come before expensive ones; between the band and
+  this ceiling only a small penalty applies. The above-band safety rule switches off at the ceiling, and the
+  thermostat shows it as the attribute `ceiling` (#69).
+- Card: the water flow can also be a switch entity (#66).
+
+### Fixed
+
+- The measured mode and thermal power now update as soon as the heat pump starts or stops, instead of staying
+  at 0 W for up to a quarter (#67).
+
 ## [2026.11.10] - 2026-11-30
 
 ### Added
@@ -243,7 +258,8 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Home Assistant 2026.3 or later.
 
-[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.10...HEAD
+[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.0...HEAD
+[2026.12.0]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.10...v2026.12.0
 [2026.11.10]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.9...v2026.11.10
 [2026.11.9]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.8...v2026.11.9
 [2026.11.8]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.7...v2026.11.8
