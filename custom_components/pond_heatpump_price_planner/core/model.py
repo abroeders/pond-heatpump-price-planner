@@ -2,15 +2,19 @@
 
 Per quarter hour (DT = 0.25 h) with mode m in off/low/high/boost/boost_low:
 
-    T[t+1] = T[t] + DT * (gain_m * s * power_m - k * (T[t] - T_out[t]) + offset)
+    T[t+1] = T[t] + DT * (gain_m * f(T_out[t]) * s * power_m - k * (T[t] - T_out[t]) + offset)
 
-where s is the start factor in the first quarter after the heat pump was off and k depends on the
-insulation cover. Learning the parameters lives in learning.py. See docs/design/2026-11-17-thermal-model.md.
+where s is the start factor in the first quarter after the heat pump was off, k depends on the
+insulation cover and f is the outdoor efficiency (1 without a fit, see efficiency.py). Learning the
+parameters lives in learning.py. See docs/design/2026-11-17-thermal-model.md and
+docs/design/2026-12-02-outdoor-efficiency.md.
 """
 
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+
+from .efficiency import ConstantEfficiency, OutdoorEfficiency
 
 DT = 0.25  # hours per quarter
 MODES = ("off", "low", "high", "boost", "boost_low")
@@ -46,6 +50,8 @@ class ModelParams:
     learned_at: float | None = None
     samples_used: int = 0
     fitted: list[str] = field(default_factory=list)  # modes whose gain has been fitted at least once
+    # derived from the COP, not stored
+    efficiency: OutdoorEfficiency = field(default_factory=ConstantEfficiency, compare=False)
 
     def __post_init__(self) -> None:
         # parameters from before boost existed: boost starts from high
@@ -60,22 +66,27 @@ class ModelParams:
             return self.k_open
         return self.k_cover if self.k_cover is not None else self.k_open * COVER_DEFAULT_RATIO
 
-    def rate(self, mode: str) -> float:
-        """Heating rate of a mode in K/h."""
-        return self.gain[mode] * self.power[mode]
+    def rate(self, mode: str, t_out: float | None = None) -> float:
+        """Heating rate of a mode in K/h: at the reference outdoor temperature, or at t_out when given."""
+        rate = self.gain[mode] * self.power[mode]
+        return rate if t_out is None else rate * self.efficiency.factor(t_out)
 
     def step(
         self, temp: float, mode: str, t_out: float, starting: bool = False, cover: bool = False
     ) -> float:
         """Pond temperature after one quarter hour."""
-        heat = self.rate(mode) * (self.start_factor if starting and mode != "off" else 1.0)
+        heat = self.rate(mode, t_out) * (self.start_factor if starting and mode != "off" else 1.0)
         return temp + DT * (heat - self.k(cover) * (temp - t_out) + self.offset)
 
     def copy(self) -> ModelParams:
-        return ModelParams.from_dict(self.to_dict())
+        new = ModelParams.from_dict(self.to_dict())
+        new.efficiency = self.efficiency
+        return new
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        data = asdict(self)
+        del data["efficiency"]
+        return data
 
     @classmethod
     def from_dict(cls, data: dict | None) -> ModelParams:
@@ -85,7 +96,7 @@ class ModelParams:
         for key, value in data.items():
             if key in ("power", "gain") and isinstance(value, dict):
                 getattr(params, key).update({m: float(v) for m, v in value.items() if m in MODES})
-            elif hasattr(params, key):
+            elif key != "efficiency" and hasattr(params, key):
                 setattr(params, key, value)
         if "boost" not in (data.get("gain") or {}):
             params.gain["boost"] = params.gain["high"] * BOOST_GAIN_RATIO  # stored before boost existed

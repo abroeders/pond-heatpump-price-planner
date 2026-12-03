@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .efficiency import MIN_CELL_HOURS
 from .learning import Hour
 from .model import ModelParams
 from .samples import Sample
@@ -41,9 +42,11 @@ def heat_loss_w_per_k(params: ModelParams, cover: bool, capacity: float | None) 
     return params.k(cover) * capacity * 1000 if capacity else None
 
 
-def thermal_power_w(params: ModelParams, mode: str, capacity: float | None) -> float | None:
+def thermal_power_w(
+    params: ModelParams, mode: str, capacity: float | None, t_out: float | None = None
+) -> float | None:
     """Heat delivered to the pond in the given mode, from the thermal model (0 when off)."""
-    return params.rate(mode) * capacity * 1000 if capacity else None
+    return params.rate(mode, t_out) * capacity * 1000 if capacity else None
 
 
 @dataclass
@@ -279,6 +282,10 @@ class CopResult:
     by_power: dict[str, float | None] = field(default_factory=dict)
     hours_by_outdoor: dict[str, float] = field(default_factory=dict)
     hours_by_power: dict[str, float] = field(default_factory=dict)
+    # per (outdoor bin, power level): COP, hours and hour-weighted mean outdoor temperature
+    by_cell: dict[tuple[str, str], float | None] = field(default_factory=dict)
+    hours_by_cell: dict[tuple[str, str], float] = field(default_factory=dict)
+    outdoor_by_cell: dict[tuple[str, str], float | None] = field(default_factory=dict)
 
 
 def _ratio(heat: float, elec: float, hours: float, min_hours: float) -> float | None:
@@ -291,8 +298,10 @@ def _bin_of(outdoor: float | None) -> str | None:
     return next((name for name, lo, hi in OUTDOOR_BINS if lo <= outdoor < hi), None)
 
 
-def _summarize(rows: Sequence[tuple[float, float, float, str | None, str]], min_total: float) -> CopResult:
-    """rows: (heat kWh, electricity kWh, hours, outdoor bin, power level)."""
+def _summarize(
+    rows: Sequence[tuple[float, float, float, str | None, str, float | None]], min_total: float
+) -> CopResult:
+    """rows: (heat kWh, electricity kWh, hours, outdoor bin, power level, outdoor temperature)."""
     heat = sum(r[0] for r in rows)
     elec = sum(r[1] for r in rows)
     hours = sum(r[2] for r in rows)
@@ -307,6 +316,16 @@ def _summarize(rows: Sequence[tuple[float, float, float, str | None, str]], min_
         h = sum(r[2] for r in sel)
         result.hours_by_power[level] = h
         result.by_power[level] = _ratio(sum(r[0] for r in sel), sum(r[1] for r in sel), h, MIN_BIN_HOURS)
+    for name, *_ in OUTDOOR_BINS:
+        for level in POWER_LEVELS:
+            sel = [r for r in rows if r[3] == name and r[4] == level]
+            h = sum(r[2] for r in sel)
+            known = [(r[5], r[2]) for r in sel if r[5] is not None]
+            weight = sum(w for _, w in known)
+            cell = (name, level)
+            result.hours_by_cell[cell] = h
+            result.by_cell[cell] = _ratio(sum(r[0] for r in sel), sum(r[1] for r in sel), h, MIN_CELL_HOURS)
+            result.outdoor_by_cell[cell] = sum(t * w for t, w in known) / weight if weight else None
     return result
 
 
@@ -384,6 +403,7 @@ def cop_flow(
                 b.hours,
                 _bin_of(b.outdoor),
                 _bucket_level(b, high_w),
+                b.outdoor,
             )
         )
     return _summarize(rows, min_hours)
@@ -439,7 +459,7 @@ def cop_pond(
             continue
         heat = capacity * h.slope + loss.loss_kw(h.w_delta)
         level = max(h.w, key=h.w.__getitem__)  # the mode with the largest share of the electricity
-        rows.append((heat, elec, 1.0, _bin_of(h.outdoor), level))
+        rows.append((heat, elec, 1.0, _bin_of(h.outdoor), level, h.outdoor))
     return _summarize(rows, min_hours)
 
 
@@ -474,6 +494,10 @@ def combine(method: str, flow: CopResult | None, pond: CopResult | None) -> CopR
     for level in results[0].by_power:
         out.by_power[level] = _mean([r.by_power.get(level) for r in results])
         out.hours_by_power[level] = max(r.hours_by_power.get(level, 0.0) for r in results)
+    for cell in results[0].by_cell:
+        out.by_cell[cell] = _mean([r.by_cell.get(cell) for r in results])
+        out.hours_by_cell[cell] = max(r.hours_by_cell.get(cell, 0.0) for r in results)
+        out.outdoor_by_cell[cell] = _mean([r.outdoor_by_cell.get(cell) for r in results])
     return out
 
 

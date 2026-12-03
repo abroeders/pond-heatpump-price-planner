@@ -1,4 +1,5 @@
 import pytest
+from core.efficiency import LinearEfficiency
 from core.model import CAPACITY_MODES, DT, MODES, ModeClassifier, ModelParams, cooling_summary
 
 
@@ -87,3 +88,24 @@ def test_cooling_summary_without_cooling_to_show():
         s = cooling_summary(ModelParams(), pond, outdoor)
         assert s["cooling_open_k_day"] is s["cooling_cover_k_day"] is s["cover_saving"] is None
         assert s["k_open"] == 0.012
+
+
+def test_rate_and_step_with_efficiency():
+    p = ModelParams()
+    for mode in MODES:
+        assert p.rate(mode, 3.0) == p.rate(mode)
+    f = LinearEfficiency(slope=0.03, t_lo=0.0, t_hi=20.0)
+    q = ModelParams(efficiency=f)
+    assert q.rate("low") == p.rate("low")
+    assert q.rate("low", 4.0) == pytest.approx(p.rate("low") * f.factor(4.0))
+    assert q.step(15.0, "low", 4.0) == pytest.approx(15.0 + DT * (0.30 * 0.39 * 0.82 - 0.012 * 11 - 0.01))
+    assert q.step(15.0, "off", 4.0) == p.step(15.0, "off", 4.0)
+
+
+def test_efficiency_is_not_stored_but_kept_by_copy():
+    f = LinearEfficiency(slope=0.03)
+    q = ModelParams(efficiency=f)
+    assert "efficiency" not in q.to_dict()
+    assert q.copy().efficiency is f
+    assert ModelParams.from_dict({**q.to_dict(), "efficiency": 5}).efficiency != 5
+    assert q == ModelParams()
