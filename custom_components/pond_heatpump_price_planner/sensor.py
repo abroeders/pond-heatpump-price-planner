@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import OPT_COP_INLET, OPT_LANGUAGE, SET_COP_METHOD, SET_COVER, SET_FLOW
 from .coordinator import PlannerCoordinator, PlannerData
 from .core.cop import CopResult
+from .core.efficiency import T_REF, LinearEfficiency
 from .core.model import MODES, cooling_summary
 from .entity import PlannerEntity
 
@@ -87,6 +89,42 @@ def _cop_attrs(result: CopResult | None, c: PlannerCoordinator) -> dict[str, Any
         "hours_by_outdoor": {k: round(v, 1) for k, v in result.hours_by_outdoor.items()},
         "hours_by_power": {k: round(v, 1) for k, v in result.hours_by_power.items()},
         "window_days": c.options["cop_window"],
+    }
+
+
+def _efficiency_attrs(c: PlannerCoordinator) -> dict[str, Any]:
+    """The outdoor dependence of the heating rate (#73) and the COP per outdoor bin and power level."""
+    eff = c.params.efficiency
+    result = _d(c).cop
+    linear = eff if isinstance(eff, LinearEfficiency) else None
+    outdoor = c.inputs.outdoor()
+    ranged = linear is not None and math.isfinite(linear.t_lo) and math.isfinite(linear.t_hi)
+    return {
+        "outdoor_slope": round(linear.slope * 100, 2) if linear else None,
+        "outdoor_factor": round(eff.factor(outdoor), 3) if outdoor is not None else None,
+        "outdoor_reference": T_REF,
+        "outdoor_range": [round(linear.t_lo, 1), round(linear.t_hi, 1)] if linear and ranged else None,
+        "outdoor_fit_hours": round(linear.hours, 1) if linear else None,
+        "outdoor_cells": {
+            f"{name}/{level}": {
+                "cop": _round(result.by_cell.get((name, level)), 2),
+                "hours": round(hours, 1),
+                "outdoor": _round(result.outdoor_by_cell.get((name, level)), 1),
+            }
+            for (name, level), hours in result.hours_by_cell.items()
+            if hours > 0
+        }
+        if result is not None
+        else {},
+    }
+
+
+def _rate_attrs(c: PlannerCoordinator, mode: str) -> dict[str, Any]:
+    outdoor = c.inputs.outdoor()
+    return {
+        "gain": c.params.gain[mode],
+        "power_kw": c.params.power[mode],
+        "rate_now": _round(c.params.rate(mode, outdoor), 4) if outdoor is not None else None,
     }
 
 
@@ -199,7 +237,11 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
         state_class=None,
         suggested_display_precision=1,
         value_fn=lambda c: _round(_d(c).cop.cop, 2) if _d(c).cop else None,
-        attrs_fn=lambda c: {**_cop_attrs(_d(c).cop, c), "method": c.settings[SET_COP_METHOD]},
+        attrs_fn=lambda c: {
+            **_cop_attrs(_d(c).cop, c),
+            "method": c.settings[SET_COP_METHOD],
+            **_efficiency_attrs(c),
+        },
     ),
     PlannerSensorDescription(
         key="cop_flow",
@@ -251,7 +293,7 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
         native_unit_of_measurement="K/h",
         suggested_display_precision=3,
         value_fn=lambda c: _round(c.params.rate("low"), 4),
-        attrs_fn=lambda c: {"gain": c.params.gain["low"], "power_kw": c.params.power["low"]},
+        attrs_fn=lambda c: _rate_attrs(c, "low"),
     ),
     PlannerSensorDescription(
         key="heating_rate_high",
@@ -259,7 +301,7 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
         native_unit_of_measurement="K/h",
         suggested_display_precision=3,
         value_fn=lambda c: _round(c.params.rate("high"), 4),
-        attrs_fn=lambda c: {"gain": c.params.gain["high"], "power_kw": c.params.power["high"]},
+        attrs_fn=lambda c: _rate_attrs(c, "high"),
     ),
     PlannerSensorDescription(
         key="heating_rate_boost",
@@ -267,7 +309,7 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
         native_unit_of_measurement="K/h",
         suggested_display_precision=3,
         value_fn=lambda c: _round(c.params.rate("boost"), 4),
-        attrs_fn=lambda c: {"gain": c.params.gain["boost"], "power_kw": c.params.power["boost"]},
+        attrs_fn=lambda c: _rate_attrs(c, "boost"),
     ),
     PlannerSensorDescription(
         key="heating_rate_boost_low",
@@ -275,7 +317,7 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
         native_unit_of_measurement="K/h",
         suggested_display_precision=3,
         value_fn=lambda c: _round(c.params.rate("boost_low"), 4),
-        attrs_fn=lambda c: {"gain": c.params.gain["boost_low"], "power_kw": c.params.power["boost_low"]},
+        attrs_fn=lambda c: _rate_attrs(c, "boost_low"),
     ),
     PlannerSensorDescription(
         key="prediction_error",
@@ -329,6 +371,7 @@ class PlannerSensor(PlannerEntity, SensorEntity):
             "reports",
             "hours_by_outdoor",
             "hours_by_power",
+            "outdoor_cells",
             "reason_text",
             "apply_result_text",
             "price_status_text",

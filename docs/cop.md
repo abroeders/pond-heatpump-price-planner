@@ -159,6 +159,35 @@ $$
 
 A group with fewer than 24 hours shows no value. Each group shows its number of hours.
 
+## Outdoor dependence
+
+A heat pump delivers less heat per kWh when the air is cold. The planner turns the measured COP into a
+correction $f(T_{out})$ on the heating rate, so that with similar prices it prefers the warmer quarters.
+
+Cold hours are more often run in high or boost, whose COP is lower because of the mode and not the cold. A
+COP per outdoor bin over all modes would mix both effects. So the COP is kept per **cell**: outdoor bin
+(< 5, 5–10, 10–15, ≥ 15 °C) × power level, with its hours and the hour-weighted mean outdoor temperature
+$\bar T_b$ of the cell. One common slope is then fitted with a level of its own per power level, weighted
+by the hours of the cell:
+
+$$
+\ln \text{COP}_{m,b} = a_m + \beta \cdot (\bar T_b - T_{ref})
+$$
+
+| Item | Value |
+|---|---|
+| Reference temperature $T_{ref}$ | 10 °C; the learned gains are the gains at this temperature |
+| Window | 42 days (the full retention), longer than the COP window because the slope needs a spread in outdoor temperature |
+| Cell | counts from 12 hours |
+| Fit | needs one power level with cells in two bins whose means are at least 3 K apart, and at least 48 hours in those cells; otherwise there is no fit and $f = 1$ |
+| Slope $\beta$ | limited to 0–4 %/K; a COP that rises with the cold is not used |
+| Range | the measured cell means, widened by 2 K on both sides; outside it $f$ stays flat |
+| Factor | $f(T) = 1 + \beta \cdot (T - T_{ref})$, limited to 0.6–1.4 |
+
+The data comes from the configured COP method. With *flow* or *pond* the fit of that method is used. With
+*average* the slopes of both fits are averaged, weighted by their hours, over the union of their ranges.
+The fit is repeated after every COP update and is not stored.
+
 ## Heat loss coefficient (W/K)
 
 How much heat the pond loses per kelvin of difference with the outdoor air. It comes from the thermal model
