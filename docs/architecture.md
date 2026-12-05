@@ -75,6 +75,7 @@ The integration is split in two layers:
 | Open/closed + **Strategy** | `Fitter` protocol with `SlowFit`, `CoolingFit` | a new fit (e.g. solar gain) is a new class, existing fits stay untouched |
 | **Facade** | `Learner` runs the fits in order | the rest of the integration calls one method |
 | **Facade** | `PlannerTexts` over Home Assistant's translation helper (#28) | entities ask for a name or a text by key; the translation files stay the only source of texts |
+| **Strategy** | `TranslationKeys` maps an entity key to its translation key per water type (#75) | pond and pool get their own names, texts and icons without touching entity keys, unique IDs or logic; a new water type is a new mapping |
 | Dependency inversion + **Adapter** | `seeding.seed()` depends on the `HistorySource` protocol; `RecorderHistory` adapts the recorder | the core never imports Home Assistant and is tested with a fake source |
 | **Repository** | `PlannerStore` | one place that loads and saves samples, COP buckets, parameters and settings |
 | **Observer** | `PlannerCoordinator` (DataUpdateCoordinator) with `PlannerEntity` subclasses | entities only read state; all logic lives in the coordinator and the core |
@@ -929,13 +930,17 @@ classDiagram
     class PlannerEntity {
         <<CoordinatorEntity>>
         +unique_id
-        +translation_key
+        +translation_key (via TranslationKeys)
         +name (only with a fixed language)
         +device_info
     }
+    class TranslationKeys {
+        +water_type: str
+        +key(key) str
+    }
     class PlannerTexts {
         +language: str | None
-        +async_load(hass, option)$ PlannerTexts
+        +async_load(hass, option, water_type)$ PlannerTexts
         +entity_name(key) str | None
         +attribute_text(key, attribute, code) str | None
     }
@@ -963,6 +968,8 @@ classDiagram
     PlannerEntity <|-- CopMethodSelect
     PlannerEntity <|-- RelearnButton
     PlannerEntity --> PlannerCoordinator : observes
+    PlannerEntity ..> TranslationKeys : translation key per water type
+    PlannerTexts o-- TranslationKeys
     PlannerEntity ..> PlannerTexts : name, *_text attributes
 ```
 
@@ -986,7 +993,7 @@ sequenceDiagram
     alt start fails
         Init->>Co: async_stop() (no lingering timers)
     end
-    Init->>Texts: async_load(hass, language option)
+    Init->>Texts: async_load(hass, language option, water type option)
     Texts->>HA: async_get_translations(fixed language or system language, "entity")
     Init->>Co: texts
     Init->>Ent: forward setup: sensor, number, switch, select, button
@@ -1039,6 +1046,34 @@ sequenceDiagram
         Co->>Co: recalculate COP, heat loss, thermal power
     end
     Co->>N: async_set_updated_data
+```
+
+### 7.5 Config flow and options flow (#75)
+
+```mermaid
+sequenceDiagram
+    participant U as user
+    participant F as ConfigFlow
+    participant O as OptionsFlow
+    participant HA as Home Assistant
+    U->>F: user: name and water type
+    alt pond
+        F->>U: water_pond (sensors with pond texts)
+    else pool
+        F->>U: water_pool (same schema, pool texts)
+    end
+    U->>F: heat pump, temperatures, power
+    F->>F: unique id = heat pump
+    F->>U: prices, solar, COP (shared steps)
+    F->>HA: create entry (data: links, options: defaults + water_type)
+    U->>O: init: water type
+    alt pond
+        O->>U: settings_pond
+    else pool
+        O->>U: settings_pool
+    end
+    O->>HA: save options, reload entry
+    Note over HA: names and icons follow the water type; keys, unique IDs and entity IDs stay
 ```
 
 ## 8. Lovelace card (#10)

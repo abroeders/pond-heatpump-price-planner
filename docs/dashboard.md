@@ -4,8 +4,8 @@ Examples with Home Assistant's standard cards. The integration also brings its o
 [Lovelace card](card.md).
 
 The entity IDs below assume a planner named "Pond" that was added while Home Assistant was set to English.
-Check the real IDs on the device page, or in *Settings → Devices & services → Entities*, and replace them
-where needed.
+For a pool, the name you chose gives the IDs (a planner named "Pool" gives `sensor.pool_mode`). Check the real
+IDs on the device page, or in *Settings → Devices & services → Entities*, and replace them where needed.
 
 The built-in card looks like this; see [Lovelace card](card.md):
 
@@ -23,7 +23,7 @@ type: thermostat
 entity: climate.pond_thermostat
 ```
 
-Shows the pond temperature, the target and whether the heat pump is heating; the target can be changed
+Shows the pond or pool temperature, the target and whether the heat pump is heating; the target can be changed
 with the dial.
 
 ## Entities card
@@ -49,7 +49,7 @@ entities:
 ## Plan chart (ApexCharts)
 
 Needs the [ApexCharts card](https://github.com/RomRider/apexcharts-card) from the Marketplace or HACS. The chart shows the
-predicted pond temperature with the band, the planned mode as bars and the price.
+predicted water temperature with the band, the planned mode as bars and the price.
 
 ```yaml
 type: custom:apexcharts-card
@@ -73,7 +73,7 @@ yaxis:
     decimals: 2
 series:
   - entity: sensor.pond_mode
-    name: Pond temperature
+    name: Water temperature
     yaxis_id: temp
     type: line
     data_generator: |
@@ -115,4 +115,4 @@ entities:
   - entity: sensor.pond_mode
 ```
 
-`sensor.pond_temperature` is your own pond sensor here.
+`sensor.pond_temperature` is your own pond or pool sensor here.

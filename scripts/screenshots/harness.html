@@ -38,7 +38,7 @@
   if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
   document.documentElement.style.setProperty("--width", `${params.get("width") || 460}px`);
   await import("/custom_components/pond_heatpump_price_planner/frontend/pond-heatpump-planner-card.js");
-  const hass = await (await fetch("/scripts/screenshots/hass.json")).json();
+  const hass = await (await fetch(`/scripts/screenshots/${params.get("data") || "hass"}.json`)).json();
   hass.callService = async () => {};
   const card = document.createElement("pond-heatpump-planner-card");
   card.setConfig(hass.__config);

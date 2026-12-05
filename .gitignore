@@ -10,5 +10,6 @@ htmlcov/
 .idea/
 .vscode/
 scripts/screenshots/hass.json
+scripts/screenshots/hass-pool.json
 site/
 .venv-demo/

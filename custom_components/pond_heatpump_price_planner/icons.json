@@ -1,0 +1,34 @@
+{
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "default": "mdi:heat-pump"
+      },
+      "thermostat_pool": {
+        "default": "mdi:heat-pump"
+      }
+    },
+    "sensor": {
+      "predicted_temperature": {
+        "default": "mdi:fish"
+      },
+      "predicted_temperature_pool": {
+        "default": "mdi:pool-thermometer"
+      },
+      "cop_pond": {
+        "default": "mdi:fish"
+      },
+      "cop_pool": {
+        "default": "mdi:pool"
+      }
+    },
+    "number": {
+      "pond_volume": {
+        "default": "mdi:waves"
+      },
+      "pool_volume": {
+        "default": "mdi:pool"
+      }
+    }
+  }
+}

@@ -1,7 +1,7 @@
 # Installation guide
 
-This guide takes you from nothing to a planner that controls your pond heat pump. Plan for about 15 minutes
-to set it up and one week of dry run before you let it control the heat pump.
+This guide takes you from nothing to a planner that controls your pond or pool heat pump. Plan for about 15
+minutes to set it up and one week of dry run before you let it control the heat pump.
 
 ## 1. Before you start
 
@@ -9,18 +9,18 @@ to set it up and one week of dry run before you let it control the heat pump.
 
 - Home Assistant 2026.3 or later. From 2026.11 on, the integration is installed from Home Assistant's own
   Marketplace; on older versions with HACS.
-- An air-to-water heat pump that Home Assistant can control through a `climate` entity whose setpoint
-  you can change. The planner is in use with a W'eau pond heat pump; the default setpoint offsets are
-  measured on it.
+- An air-to-water heat pump that heats a pond or a swimming pool and that Home Assistant can control through
+  a `climate` entity whose setpoint you can change. The planner is in use with a W'eau pond heat pump; the
+  default setpoint offsets are measured on it.
 
 **Checklist of sensors.** Find these entities in *Developer tools → States* before you start:
 
 | Entity | Needed | Used for |
 |---|---|---|
-| Pond temperature (`sensor`, °C) | **required** | everything |
+| Pond or pool temperature (`sensor`, °C) | **required** | everything |
 | Heat pump (`climate`) | **required** | control |
 | Heat pump electrical power (`sensor`, W) | **required** | learning, COP, detecting the actual mode |
-| Outdoor temperature (`sensor`, °C) | **required** | cooling of the pond |
+| Outdoor temperature (`sensor`, °C) | **required** | cooling of the water |
 | Water inlet temperature of the heat pump (`sensor`) | recommended | exact setpoints (see §3) |
 | Price sensor with today's and tomorrow's prices in its attributes | recommended | price planning |
 | Weather entity with an hourly forecast | recommended | outdoor temperature over the next day |
@@ -28,8 +28,8 @@ to set it up and one week of dry run before you let it control the heat pump.
 | Solar surplus sensor and solar forecast | optional | using your own solar power |
 | Water outlet temperature, energy counter, air inlet temperature | optional | COP |
 
-A pond temperature from a sensor in the water (or in the filter) works best. A sensor that reads the air
-temperature near the pond does not work.
+A water temperature from a sensor in the water (or in the filter) works best. A sensor that reads the air
+temperature near the pond or pool does not work.
 
 ## 2. Install
 
@@ -62,27 +62,39 @@ Assistant.
 
 ## 3. Add the integration
 
-*Settings → Devices & services → Add integration → Pond/Pool Heat Pump Price Planner.* The setup has four
-steps. Only the first one is required; you can add the others later with *Reconfigure*.
+*Settings → Devices & services → Add integration → Pond/Pool Heat Pump Price Planner.* The setup has five
+steps. The first two are required; you can add the others later with *Reconfigure*.
 
 ![Searching for the integration in the Add integration dialog](images/ha-install-search.png)
 
-### Step 1: pond and heat pump (required)
-
-![Step 1 of the setup: pond and heat pump](images/ha-install-user.png)
+### Step 1: name and water (required)
 
 | Field | Pick | Without it |
 |---|---|---|
-| Name | anything, e.g. "Pond" | – |
-| Pond temperature | your pond sensor | required |
+| Name | anything, e.g. "Pond" or "Pool" | – |
+| Water type | *Pond* or *Swimming pool*, whatever the heat pump heats | required |
+
+The water type only decides the names and icons you see (for instance *Pool temperature* instead of
+*Pond temperature*); the planning is the same. You can change it later in the options, see
+[Configuration](configuration.md#water-type).
+
+### Step 2: pond or pool and heat pump (required)
+
+The step is called *Pond and heat pump* or *Swimming pool and heat pump*, after your choice.
+
+![Step 2 of the setup: pond and heat pump](images/ha-install-user.png)
+
+| Field | Pick | Without it |
+|---|---|---|
+| Pond temperature / Pool temperature | your water sensor | required |
 | Heat pump | the `climate` entity of the heat pump | required |
 | Heat pump power | the power sensor of the heat pump (often a smart plug) | required |
-| Water inlet temperature | the heat pump's water inlet sensor | the setpoint is based on the rounded pond temperature instead; works, but the heat pump may switch to a different mode than intended when the inlet differs from the pond |
-| Outdoor temperature | an outdoor sensor near the pond | required |
+| Water inlet temperature | the heat pump's water inlet sensor | the setpoint is based on the rounded water temperature instead; works, but the heat pump may switch to a different mode than intended when the inlet differs from the pond or pool |
+| Outdoor temperature | an outdoor sensor near the pond or pool | required |
 
-### Step 2: prices and weather (optional)
+### Step 3: prices and weather (optional)
 
-![Step 2 of the setup: prices and weather](images/ha-install-prices.png)
+![Step 3 of the setup: prices and weather](images/ha-install-prices.png)
 
 | Field | Pick | Without it |
 |---|---|---|
@@ -96,9 +108,9 @@ If a price sensor is refused ("no price list in a recognised format"), see
 **No dynamic tariff?** With a normal and an off-peak (day/night) tariff, make a price sensor yourself:
 see [Price sensor for a day/night tariff](fixed-tariff.md).
 
-### Step 3: solar power (optional)
+### Step 4: solar power (optional)
 
-![Step 3 of the setup: solar power](images/ha-install-solar.png)
+![Step 4 of the setup: solar power](images/ha-install-solar.png)
 
 | Field | Pick | Without it |
 |---|---|---|
@@ -108,13 +120,13 @@ see [Price sensor for a day/night tariff](fixed-tariff.md).
 
 Without solar panels, leave this step empty.
 
-### Step 4: COP (optional)
+### Step 5: COP (optional)
 
-![Step 4 of the setup: COP](images/ha-install-cop.png)
+![Step 5 of the setup: COP](images/ha-install-cop.png)
 
 | Field | Pick | Without it |
 |---|---|---|
-| Water outlet temperature | the heat pump's water outlet sensor | no COP from the flow method; the pond method still works |
+| Water outlet temperature | the heat pump's water outlet sensor | no COP from the flow method; the pond or pool method still works |
 | Heat pump energy | an energy counter (kWh) of the heat pump | the power sensor is integrated instead (slightly less exact) |
 | Air inlet temperature | the heat pump's air inlet sensor | the outdoor sensor is used for the COP per outdoor temperature |
 
@@ -124,11 +136,11 @@ Open the new device (*Settings → Devices & services → Pond/Pool Heat Pump Pr
 
 | Entity | Set to |
 |---|---|
-| Thermostat | set the target temperature you want for the pond (5–28 °C) |
-| Band | how far the pond may move around the target; 0.25 °C is a good start |
-| Pond volume | the water volume in m³ (needed for the pond COP, heat loss and thermal power) |
+| Thermostat | set the target temperature you want for the water (5–28 °C) |
+| Band | how far the water may move around the target; 0.25 °C is a good start |
+| Pond volume / Pool volume | the water volume in m³ (needed for the pond or pool COP, heat loss and thermal power) |
 | Flow through the heat pump | the water flow through the heat pump in m³/h (needed for the flow COP) |
-| COP method | *Average of both* unless one method is known to be better for your pond |
+| COP method | *Average of both* unless one method is known to be better for your pond or pool |
 
 Leave **Control the heat pump** off for now.
 
@@ -159,7 +171,7 @@ Check daily:
 
 | Look at | What you want to see |
 |---|---|
-| *Mode* and its attribute `plan` | low in cheaper quarters, off in expensive ones, the pond predicted inside the band |
+| *Mode* and its attribute `plan` | low in cheaper quarters, off in expensive ones, the water temperature predicted inside the band |
 | `would_set` on *Mode* | sensible setpoints (around the inlet temperature) |
 | *Prediction error* | after a day: below about 0.2 K |
 | *Model learned* | a time after the first night (needs a few days of data, more is better) |
@@ -181,7 +193,7 @@ The [dashboard examples](dashboard.md) show the plan as a chart.
 
 | | Minimal | Full |
 |---|---|---|
-| Links | pond, heat pump, power, outdoor | all of step 1–4 |
+| Links | water temperature, heat pump, power, outdoor | all of step 2–5 |
 | What you get | safe control at low power with a learned model; no price planning | price planning over 24–36 h, weather and solar, COP, heat loss, thermal power |
 | Typical saving vs. a thermostat at high power | most of it: low power alone saves ~20–25 % | ~25–30 % on the reference pond |
 

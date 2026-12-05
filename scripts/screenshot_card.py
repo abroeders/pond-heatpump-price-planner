@@ -5,7 +5,7 @@ reference dataset, and states as Home Assistant would publish them.
 
 Usage: python scripts/screenshot_card.py
 Needs: pip install playwright numpy; playwright install chromium
-Writes docs/images/card-light.png, card-dark.png, card-wide.png and card-tooltip.png.
+Writes docs/images/card-light.png, card-dark.png, card-wide.png, card-tooltip.png and card-pool.png.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ P = "pond_heatpump_price_planner"
 OUT = ROOT / "docs" / "images"
 SHOTS = (("card-light.png", "light", 460), ("card-dark.png", "dark", 460), ("card-wide.png", "light", 1280))
 TOOLTIP_SHOT = ("card-tooltip.png", "light", 1280)
+POOL_SHOT = ("card-pool.png", "light", 460)
 START = "2026-11-12T12:00:00+01:00"  # noon, before the day-ahead prices: prices known until midnight
 POND_NOW = None  # filled from the reference data: the last measured value before START
 
@@ -86,7 +87,7 @@ def pond_history() -> list[dict]:
     return out
 
 
-def hass_json(now_iso: str) -> dict:
+def hass_json(now_iso: str, water_type: str = "pond") -> dict:
     plan, totals = example_plan()
 
     def s(state, **attributes):
@@ -98,7 +99,7 @@ def hass_json(now_iso: str) -> dict:
                                                     target_temp_step=0.1)),
         "mode": (
             "sensor.pond_mode",
-            s(plan[0]["mode"], reason="plan", plan=plan, pond_history=pond_history()),
+            s(plan[0]["mode"], reason="plan", plan=plan, pond_history=pond_history(), water_type=water_type),
         ),
         "band": ("number.pond_band", s(0.25, unit_of_measurement="°C")),
         "next_start": ("sensor.pond_next_start", s("2026-11-12T23:00:00+00:00")),
@@ -164,6 +165,8 @@ def main() -> None:
 
     data = ROOT / "scripts" / "screenshots" / "hass.json"
     data.write_text(json.dumps(hass_json("2026-11-12T11:00:00+00:00")))
+    pool = data.with_name("hass-pool.json")
+    pool.write_text(json.dumps(hass_json("2026-11-12T11:00:00+00:00", "pool")))
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -172,7 +175,7 @@ def main() -> None:
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            for name, theme, width in (*SHOTS, TOOLTIP_SHOT):
+            for name, theme, width in (*SHOTS, TOOLTIP_SHOT, POOL_SHOT):
                 page = browser.new_page(
                     viewport={"width": width + 32, "height": 900},
                     device_scale_factor=2,
@@ -184,6 +187,7 @@ def main() -> None:
                 )  # "now" at the plan start
                 page.goto(
                     f"http://127.0.0.1:{port}/scripts/screenshots/harness.html?theme={theme}&width={width}"
+                    + ("&data=hass-pool" if (name, theme, width) == POOL_SHOT else "")
                 )
                 page.wait_for_function("window.__ready === true")
                 page.wait_for_timeout(800)  # fonts
@@ -200,6 +204,7 @@ def main() -> None:
     finally:
         server.shutdown()
         data.unlink(missing_ok=True)
+        pool.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

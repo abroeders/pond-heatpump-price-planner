@@ -11,6 +11,13 @@ with the band, the plan and the key figures, and lets you change the target, the
 
 The screenshots are made from the real card with example data (`python scripts/screenshot_card.py`).
 
+**For a pond or a pool.** The card follows the [water type](configuration.md#water-type) of the planner. For a
+pool it draws a tiled swimming pool with a ladder and a bobbing swim ring instead of the pond with its koi, and
+says *pool* and *pool temperature* in the thermostat, the legend and the history (in Dutch *zwembad*).
+Everything else is the same.
+
+![The card for a swimming pool](images/card-pool.png)
+
 ## Adding the card
 
 The card is loaded automatically with the integration; there is no separate download and no dashboard
@@ -44,11 +51,11 @@ The card adapts its layout to its own width:
 | Section | Contents |
 |---|---|
 | Heat pump | The drawing below, with live values and animations |
-| Thermostat | Ring with the pond temperature (triangle), the target (handle, drag it) and the band (green); target − / + and a vertical slider for the band (in °C); next start/stop and whether the planner controls the heat pump |
-| Plan | 24, 36 or 48 hours, ending where the known prices end (see below): measured pond temperature up to now (solid line), predicted pond temperature from now (dashed line), with band (shaded) and target (dashed), mode per quarter (bars: blue low, orange high, purple boost low, red boost; lighter before now, where they show the measured mode), price (thin step line), expensive quarters (light background), solar quarters (yellow), now (red line) and where forecast prices begin (dotted); a legend below the chart explains each element |
+| Thermostat | Ring with the pond or pool temperature (triangle), the target (handle, drag it) and the band (green); target − / + and a vertical slider for the band (in °C); next start/stop and whether the planner controls the heat pump |
+| Plan | 24, 36 or 48 hours, ending where the known prices end (see below): measured water temperature up to now (solid line), predicted water temperature from now (dashed line), with band (shaded) and target (dashed), mode per quarter (bars: blue low, orange high, purple boost low, red boost; lighter before now, where they show the measured mode), price (thin step line), expensive quarters (light background), solar quarters (yellow), now (red line) and where forecast prices begin (dotted); a legend below the chart explains each element |
 | Figures | Planned cost and energy for 24 h, share in expensive quarters, COP (method), heat loss, thermal power |
 | Switches | Insulation cover, control the heat pump |
-| Model | Collapsible: cooling without and with the insulation cover in K/day at the current pond and outdoor temperature (with the coefficient; the row of the current cover state in bold, "estimate" while the cover value has not been learned), how much the cover saves, heating rates (boost low and boost only when configured), prediction error, last learned, COP by outdoor temperature and COP per state (low, high, boost low, boost) with its hours |
+| Model | Collapsible: cooling without and with the insulation cover in K/day at the current water and outdoor temperature (with the coefficient; the row of the current cover state in bold, "estimate" while the cover value has not been learned), how much the cover saves, heating rates (boost low and boost only when configured), prediction error, last learned, COP by outdoor temperature and COP per state (low, high, boost low, boost) with its hours |
 
 Changes to the target and the band are sent one second after the last change, so quick presses become one
 update.
@@ -57,7 +64,7 @@ update.
 
 The right side of the chart is where the plan ends: the last known price (or the last forecast price, with a
 price forecast sensor). The left side is that moment minus `hours`. Between the left side and now the chart
-shows what happened: the measured pond temperature, the measured mode per quarter (lighter bars, from the mean
+shows what happened: the measured water temperature, the measured mode per quarter (lighter bars, from the mean
 power of the heat pump), the price and the expensive quarters. From now on the chart shows the plan.
 
 | Time | Prices known until | Chart (`hours: 36`) | Measured | Plan |
@@ -68,13 +75,13 @@ power of the heat pump), the price and the expensive quarters. From now on the c
 When the plan is longer than `hours`, the chart shows now … now + `hours`.
 
 Point at the chart (or touch it on a phone) for a hairline with the values of that quarter: day and time,
-pond temperature (measured or predicted), mode (measured or planned), price (with "forecast" for forecast prices), and whether it is
+water temperature (measured or predicted), mode (measured or planned), price (with "forecast" for forecast prices), and whether it is
 an expensive quarter or has solar surplus. With the keyboard: focus the chart (Tab), then ← and → move one
 quarter, Home and End jump to the start and end, Escape hides the hairline.
 
 ![Hairline with tooltip](images/card-tooltip.png)
 
-The thermostat shows a small chart of the measured pond temperature of the last 24 hours.
+The thermostat shows a small chart of the measured pond or pool temperature of the last 24 hours.
 
 ### The drawing
 
@@ -82,7 +89,7 @@ The thermostat shows a small chart of the measured pond temperature of the last 
 
 | Element | Shows | Moves when |
 |---|---|---|
-| Pond | pond temperature | the water surface waves gently, always |
+| Pond or pool | water temperature | the water surface waves gently and a koi swims through the pond, or a swim ring bobs in the pool, always |
 | Pump | speed and power; green running, red fault, grey off (running follows the water flow) | – |
 | Water pipes | water in and out temperatures | dashes flow while the `flow` entity is on (see below without one) |
 | Fan | – | turns while the `fan` entity is on |

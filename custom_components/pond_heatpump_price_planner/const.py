@@ -1,5 +1,7 @@
 """Constants for the Pond/Pool Heat Pump Price Planner integration."""
 
+from enum import StrEnum
+
 DOMAIN = "pond_heatpump_price_planner"
 DEFAULT_NAME = "Pond heat pump"
 
@@ -54,6 +56,16 @@ OPT_COP_OUTLET_CORRECTION = "cop_outlet_correction"  # absent: learned
 OPT_PRESET_EFFICIENT = "preset_efficient"  # absent: the integration does not change the preset
 OPT_PRESET_CAPACITY = "preset_capacity"  # absent: no boost mode
 
+OPT_WATER_TYPE = "water_type"
+
+
+class WaterType(StrEnum):
+    """What the heat pump heats; only texts, names and icons depend on it."""
+
+    POND = "pond"
+    POOL = "pool"
+
+
 COP_INLETS = ("heat_pump", "pond")
 
 LANGUAGE_AUTO = "auto"
@@ -88,6 +100,7 @@ DEFAULT_OPTIONS = {
     OPT_SETTLE: 20,
     OPT_LANGUAGE: LANGUAGE_AUTO,
     OPT_COP_INLET: "heat_pump",
+    OPT_WATER_TYPE: WaterType.POND.value,
 }
 
 # settings held by entities, stored with the samples
