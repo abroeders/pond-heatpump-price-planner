@@ -24,6 +24,7 @@ from .const import OPT_COP_INLET, OPT_LANGUAGE, OPT_WATER_TYPE, SET_COP_METHOD, 
 from .coordinator import PlannerCoordinator, PlannerData
 from .core.cop import CopResult
 from .core.efficiency import LIFT_REF, MIN_CELL_HOURS, LinearEfficiency
+from .core.cooling import cooling_by_lift
 from .core.model import MODES, cooling_summary
 from .entity import PlannerEntity
 
@@ -148,6 +149,10 @@ def _cooling_attrs(c: PlannerCoordinator) -> dict[str, Any]:
     summary = cooling_summary(c.params, _d(c).pond, c.inputs.outdoor())
     for key, digits in (("cooling_open_k_day", 2), ("cooling_cover_k_day", 2), ("cover_saving", 3)):
         summary[key] = _round(summary[key], digits)
+    summary["cooling_by_lift"] = {
+        name: {key: _round(value, 3 if key == "saving" else 2) for key, value in cell.items()}
+        for name, cell in cooling_by_lift(c.params).items()
+    }
     return summary
 
 

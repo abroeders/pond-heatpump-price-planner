@@ -139,6 +139,11 @@ with the cover (learned, or `k_open` × 0.6) and `k_cover_learned` says which. `
 (1 − `cooling_cover_k_day` / `cooling_open_k_day`, a fraction). These three are empty without a water or
 outdoor temperature, or when the water is not warmer than the outside air.
 
+`cooling_by_lift` holds the same cooling per ΔT class (`<5`, `5-10`, `10-15`, `>=15` K; the classes of the COP
+table) at the mid point of the class: `lift`, `open` and `cover` in K/day and `saving` (a fraction, empty when
+there is no cooling without the cover). A negative value means the pond gains heat. It is always present,
+independent of the current temperatures, and the card shows it as a table.
+
 *Download diagnostics* on the device page gives the links, options, settings, model, last reports and a
 summary of the plan.
 
