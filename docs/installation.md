@@ -33,7 +33,25 @@ temperature near the pond or pool does not work.
 
 ## 2. Install
 
-### From the Marketplace (Home Assistant 2026.11 and later)
+Which way to install depends on your Home Assistant version and on whether the integration is already in the
+Marketplace catalog. Publication in the catalog has been requested; until it is approved, add the repository
+from its link.
+
+| Home Assistant | Integration in the catalog | Install with |
+|---|---|---|
+| 2026.11 and later | yes | [the Marketplace catalog](#from-the-marketplace-catalog-after-publication) |
+| 2026.11 and later | not yet | [the Marketplace, add from link](#from-the-marketplace-by-link-until-publication) |
+| 2026.3 to 2026.10 | either | [HACS, custom repository](#with-hacs-home-assistant-20263-to-202610) |
+
+### From the Marketplace catalog (after publication)
+
+1. *Settings → Marketplace* and search for **Pond/Pool Heat Pump Price Planner**.
+2. Open it and select **Install**, check the version, **Install**.
+3. Restart Home Assistant (*Settings → System → Restart*).
+
+If the search finds nothing, the integration is not in the catalog yet: use the next section.
+
+### From the Marketplace by link (until publication)
 
 [![Open your Home Assistant instance and add a repository to the Marketplace.](https://my.home-assistant.io/badges/marketplace_repositories.svg)](https://my.home-assistant.io/redirect/marketplace_repositories/)
 
@@ -43,10 +61,12 @@ temperature near the pond or pool does not work.
 3. Open **Pond/Pool Heat Pump Price Planner** and select **Install**, check the version, **Install**.
 4. Restart Home Assistant (*Settings → System → Restart*).
 
-The Marketplace needs a GitHub account connected to it (it asks for one the first time). The repository is
-not in the Marketplace's own catalog, which is why it is added from its link.
+The Marketplace needs a GitHub account connected to it (it asks for one the first time). An installation
+added by link keeps receiving updates after publication; there is no need to remove and install it again.
 
 ### With HACS (Home Assistant 2026.3 to 2026.10)
+
+HACS installs the integration from its repository as a custom repository, before and after publication:
 
 1. **HACS → ⋮ (top right) → Custom repositories.**
    - Repository: `https://github.com/abroeders/pond-heatpump-price-planner`
@@ -54,6 +74,9 @@ not in the Marketplace's own catalog, which is why it is added from its link.
    - Choose *Add*.
 2. Search for **Pond/Pool Heat Pump Price Planner** in HACS and choose *Download*.
 3. Restart Home Assistant (*Settings → System → Restart*).
+
+When you later upgrade Home Assistant to 2026.11 or later, the installation keeps working; updates then come
+through the Marketplace.
 
 ### Updates
 
