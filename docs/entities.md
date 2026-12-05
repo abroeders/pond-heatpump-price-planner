@@ -92,7 +92,7 @@ See [COP, heat loss and thermal power](cop.md) for the formulas.
 |---|---|---|---|
 | `cop` | – | COP by the chosen method over the COP window | `by_lift`, `by_power`, `hours`, `hours_by_lift`, `hours_by_power`, `window_days`, `method`, and the ΔT attributes below |
 | `cop_flow` | – | COP by the flow method | as above, `flow`, `inlet`, `outlet_offset`, `offset_source` (`learned`, `manual`, `none`), `calibration_hours`, `calibrating` (see [COP](cop.md#calibrating-whole-degree-sensors)) |
-| `cop_pond` | – | COP by the pond method (the pool method for a pool) | as above, `loss_a_w`, `loss_b_w_per_k` |
+| `cop_pond` | – | COP by the pond method (the pool method for a pool) | as above, `loss_a_w`, `loss_b_w_per_k`, `loss_source` (`fresh`, `stored`, `none`), `loss_fitted_at`, `loss_hours`, `loss_hours_needed` (see [COP](cop.md#heat-loss)) |
 | `heat_loss` | W/K | heat lost per kelvin water–outdoor difference (model) | `loss_a_w`, `loss_b_w_per_k`, `cover` |
 | `thermal_power` | W | heat delivered to the water now (model) | `flow_mean_w`, `mode` |
 

@@ -109,6 +109,13 @@ $$
 - $a$ (kW) is the constant part: evaporation, ground, pumps;
 - $b$ (kW/K) is the part that grows with the difference to the outdoor air.
 
+The fit needs at least 48 such off-hours. In a long frost period the heat pump hardly stops and the fit fails.
+The last accepted fit is therefore stored and used until a new one succeeds; after a change of the volume it
+is rescaled to the new capacity. The attributes of the pond-method COP sensor show where the fit comes from:
+`loss_source` is `fresh` (fitted now), `stored` (an earlier fit, from `loss_fitted_at`) or `none` (never fitted;
+the COP stays unknown). `loss_hours` and `loss_hours_needed` show how many usable off-hours the window holds
+and how many a new fit needs.
+
 ### Heat per hour
 
 For an hour with the heat pump on:
