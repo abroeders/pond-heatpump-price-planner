@@ -1,4 +1,4 @@
-"""Constants for the Pond Heat Pump Price Planner integration."""
+"""Constants for the Pond/Pool Heat Pump Price Planner integration."""
 
 DOMAIN = "pond_heatpump_price_planner"
 DEFAULT_NAME = "Pond heat pump"

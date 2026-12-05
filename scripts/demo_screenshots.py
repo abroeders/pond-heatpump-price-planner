@@ -33,7 +33,7 @@ CLIENT = f"{URL}/"
 PASSWORD = secrets.token_urlsafe(16)  # a new one for every throw-away demo on 127.0.0.1
 DOMAIN = "pond_heatpump_price_planner"
 TITLE = "Pond heat pump"
-NAME = "Pond Heat Pump Price Planner"
+NAME = "Pond/Pool Heat Pump Price Planner"
 
 # the config flow steps: the fields (label in the dialog, what to type to find the entity); the shot's name
 STEPS = (

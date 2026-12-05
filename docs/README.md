@@ -1,6 +1,6 @@
 # Documentation
 
-Pond Heat Pump Price Planner is a Home Assistant integration that heats a pond with a heat pump at the lowest
+Pond/Pool Heat Pump Price Planner is a Home Assistant integration that heats a pond with a heat pump at the lowest
 cost while keeping the water temperature stable for the fish. It learns how fast your pond warms up and cools
 down, and plans every quarter hour of the next 24–36 hours: off, low power or high power.
 
@@ -27,7 +27,7 @@ The source code, releases and the issue tracker are on
 
 ## Support the development
 
-Pond Heat Pump Price Planner is free and open source, and it is built in spare time. Every release takes many
+Pond/Pool Heat Pump Price Planner is free and open source, and it is built in spare time. Every release takes many
 hours: new features, fixes for problems you report, testing against each new Home Assistant version, and this
 documentation with its examples and screenshots. Every change is first tried on a real pond with a real heat
 pump before it reaches yours.

@@ -1,6 +1,6 @@
 <p align="center"><img src="brand/icon.svg" width="128" alt=""></p>
 
-# Pond Heat Pump Price Planner
+# Pond/Pool Heat Pump Price Planner
 
 [![Documentation](https://img.shields.io/badge/docs-GitHub%20Pages-009688.svg)](https://abroeders.github.io/pond-heatpump-price-planner/)
 [![Release](https://img.shields.io/github/v/release/abroeders/pond-heatpump-price-planner)](https://github.com/abroeders/pond-heatpump-price-planner/releases)
@@ -57,7 +57,7 @@ them as described in [Configuration](https://abroeders.github.io/pond-heatpump-p
    type *Integration* (Home Assistant 2026.11 and later; before that: HACS → ⋮ → *Custom repositories*).
 
    [![Open your Home Assistant instance and add a repository to the Marketplace.](https://my.home-assistant.io/badges/marketplace_repositories.svg)](https://my.home-assistant.io/redirect/marketplace_repositories/)
-2. **Install.** Open *Pond Heat Pump Price Planner*, **Install** (HACS: *Download*) and restart Home Assistant.
+2. **Install.** Open *Pond/Pool Heat Pump Price Planner*, **Install** (HACS: *Download*) and restart Home Assistant.
 3. **Add the integration.** *Settings → Devices & services → Add integration → Pond Heat Pump Price
    Planner*, then link your sensors.
 4. **First settings.** Set the target on the thermostat, and the band, pond volume and flow on the device page. Set the
@@ -86,7 +86,7 @@ The full documentation is on the [documentation site](https://abroeders.github.i
 
 ## Support
 
-Pond Heat Pump Price Planner is free and built in spare time. If it keeps your pond warm for less, please
+Pond/Pool Heat Pump Price Planner is free and built in spare time. If it keeps your pond warm for less, please
 consider buying me a coffee: your support lets me keep developing the integration, add new features and keep
 up with every Home Assistant release. Thank you!
 

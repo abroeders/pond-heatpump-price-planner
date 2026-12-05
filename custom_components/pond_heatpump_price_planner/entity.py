@@ -24,7 +24,7 @@ class PlannerEntity(CoordinatorEntity[PlannerCoordinator]):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
-            manufacturer="Pond Heat Pump Price Planner",
+            manufacturer="Pond/Pool Heat Pump Price Planner",
             model="Price planner",
             entry_type=DeviceEntryType.SERVICE,
         )

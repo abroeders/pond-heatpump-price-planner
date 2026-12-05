@@ -40,7 +40,7 @@ temperature near the pond does not work.
 1. *Settings → Marketplace*, upper right **Add from link** (the button above opens it).
 2. Under *GitHub link* enter `abroeders/pond-heatpump-price-planner` and select **Add**; if asked for the
    type, choose *Integration* and select **Add** again.
-3. Open **Pond Heat Pump Price Planner** and select **Install**, check the version, **Install**.
+3. Open **Pond/Pool Heat Pump Price Planner** and select **Install**, check the version, **Install**.
 4. Restart Home Assistant (*Settings → System → Restart*).
 
 The Marketplace needs a GitHub account connected to it (it asks for one the first time). The repository is
@@ -52,7 +52,7 @@ not in the Marketplace's own catalog, which is why it is added from its link.
    - Repository: `https://github.com/abroeders/pond-heatpump-price-planner`
    - Type: **Integration**
    - Choose *Add*.
-2. Search for **Pond Heat Pump Price Planner** in HACS and choose *Download*.
+2. Search for **Pond/Pool Heat Pump Price Planner** in HACS and choose *Download*.
 3. Restart Home Assistant (*Settings → System → Restart*).
 
 ### Updates
@@ -62,7 +62,7 @@ Assistant.
 
 ## 3. Add the integration
 
-*Settings → Devices & services → Add integration → Pond Heat Pump Price Planner.* The setup has four
+*Settings → Devices & services → Add integration → Pond/Pool Heat Pump Price Planner.* The setup has four
 steps. Only the first one is required; you can add the others later with *Reconfigure*.
 
 ![Searching for the integration in the Add integration dialog](images/ha-install-search.png)
@@ -120,7 +120,7 @@ Without solar panels, leave this step empty.
 
 ## 4. First settings
 
-Open the new device (*Settings → Devices & services → Pond Heat Pump Price Planner → the device*):
+Open the new device (*Settings → Devices & services → Pond/Pool Heat Pump Price Planner → the device*):
 
 | Entity | Set to |
 |---|---|
@@ -189,5 +189,5 @@ The [dashboard examples](dashboard.md) show the plan as a chart.
 
 - **Stop controlling:** turn off *Control the heat pump* and re-enable your automations. The heat pump keeps
   its last setpoint until your automations change it.
-- **Remove:** *Settings → Devices & services → Pond Heat Pump Price Planner → ⋮ → Delete*. The stored samples
+- **Remove:** *Settings → Devices & services → Pond/Pool Heat Pump Price Planner → ⋮ → Delete*. The stored samples
   and the learned model are deleted with it.

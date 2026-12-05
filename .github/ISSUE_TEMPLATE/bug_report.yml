@@ -24,4 +24,4 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics
-      description: Settings → Devices & services → Pond Heat Pump Price Planner → ⋮ → Download diagnostics. Attach the file.
+      description: Settings → Devices & services → Pond/Pool Heat Pump Price Planner → ⋮ → Download diagnostics. Attach the file.
