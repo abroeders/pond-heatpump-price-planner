@@ -5,6 +5,10 @@
 - Date: 2026-12-02
 - Follows: `2026-11-17-thermal-model.md`, `2026-11-17-planner.md`, `2026-11-17-cop-calculation.md`
 
+> **Note:** the temperature lift ΔT (water − outdoor temperature) replaces the outdoor temperature in the
+> COP cells, the fit and the planner; see `2026-12-05-cop-table.md` (#77). This document describes the
+> first version.
+
 ## 1. Purpose
 
 An air-source heat pump delivers less heat per kWh when the outside air is cold. Today the thermal model

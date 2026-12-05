@@ -28,14 +28,14 @@ the first quarter. Safety rules check every decision before it reaches the heat 
 Per quarter hour ($\Delta t$ = 0.25 h), with mode $m \in \{\text{off}, \text{low}, \text{high}, \text{boost}, \text{boost\_low}\}$:
 
 $$
-T_{t+1} = T_t + \Delta t \cdot \Big( g_m \cdot f(T_{out,t}) \cdot s \cdot P_m \;-\; k \cdot (T_t - T_{out,t}) \;+\; c \Big)
+T_{t+1} = T_t + \Delta t \cdot \Big( g_m \cdot f(T_t - T_{out,t}) \cdot s \cdot P_m \;-\; k \cdot (T_t - T_{out,t}) \;+\; c \Big)
 $$
 
 | Symbol | Meaning | Reference pond |
 |---|---|---|
 | $P_m$ | mean electrical power in mode $m$ (kW) | low 0.38, high 0.92 |
-| $g_m$ | heating gain (K/h per kW) at the reference outdoor temperature $T_{ref}$ = 10 °C | low 0.30, high 0.21 |
-| $f$ | outdoor factor on the heating rate, 1 at $T_{ref}$ (see below) | 1 |
+| $g_m$ | heating gain (K/h per kW) at the reference lift $\Delta T_{ref}$ = 5 K | low 0.30, high 0.21 |
+| $f$ | lift factor on the heating rate, 1 at $\Delta T_{ref}$ (see below) | 1 |
 | $s$ | start factor: 0.75 in the first quarter after off, else 1 | 0.75 |
 | $k$ | cooling coefficient (1/h); one value with and one without the insulation cover | 0.012 |
 | $c$ | constant offset (K/h): pumps, evaporation, ground | −0.0115 |
@@ -44,11 +44,13 @@ $$
 Until the integration has its own data, these reference values are the defaults. They are the same for a pond
 and a pool: the water type only changes names and icons.
 
-**Outdoor factor.** A heat pump delivers less heat per kWh in the cold. The factor
-$f(T) = 1 + \beta \cdot (T - T_{ref})$ is linear, flat outside the measured outdoor range, and limited to
-0.6–1.4. The slope $\beta$ comes from the COP per outdoor temperature (see
-[COP](cop.md#outdoor-dependence)). Without enough COP data, $f = 1$ and the model is the same as without
-the factor.
+**Lift factor.** The heating rate depends on ΔT, the water temperature minus the outdoor temperature: a heat
+pump delivers less heat per kWh the further it has to lift the heat. The factor
+$f(\Delta T) = 1 - \beta \cdot (\Delta T - \Delta T_{ref})$ is linear, flat outside the measured ΔT range, and
+limited to 0.6–1.4, with $\Delta T = T - T_{out}$ at the water temperature $T$ of that moment. The slope
+$\beta$ comes from the COP per ΔT (see [COP](cop.md#temperature-lift-and-cop)). Because the water warms during
+a run, the planner uses a rate per quarter and per water temperature. Without enough COP data, $f = 1$ and
+the model is the same as without the factor.
 
 ## 3. Learning
 
@@ -76,9 +78,9 @@ On the reference data the cooling estimate varies by about 15 % from day to day.
 cooling by 30–50 % is therefore clear within 3–5 days. The *Insulation cover* switch makes the switch-over
 immediate.
 
-The slow fit divides out the outdoor factor: its regressor is the power times $f(T_{out})$, so the learned
-gains are the gains at $T_{ref}$ = 10 °C and the correction is not counted twice. Gains learned before the
-factor existed move to the 10 °C value over a few nights.
+The slow fit divides out the lift factor: its regressor is the power times $f(\Delta T)$, so the learned
+gains are the gains at $\Delta T_{ref}$ = 5 K and the correction is not counted twice. Gains learned before
+the factor existed move to the 5 K value over a few nights.
 
 ## 4. Planning
 

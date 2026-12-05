@@ -17,6 +17,12 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - The integration is now called *Pond/Pool Heat Pump Price Planner* (#74).
 - New integration icon for both ponds and pools: a thermometer in the water instead of the koi (#75).
+- The COP and the heating rate now follow the temperature lift ΔT (water minus outdoor temperature) instead of
+  the outdoor temperature alone (#73, #77). The card shows the COP as a cross table by power state and ΔT
+  with an explanation of ΔT. The attributes of the COP sensor are renamed: `by_outdoor`, `hours_by_outdoor` →
+  `by_lift`, `hours_by_lift`; `outdoor_slope`, `outdoor_factor`, `outdoor_reference`, `outdoor_range`,
+  `outdoor_fit_hours`, `outdoor_cells` → `lift_slope`, `lift_factor`, `lift_reference`, `lift_range`,
+  `lift_fit_hours`, `lift_cells`. The heating-rate sensors give the rate at ΔT = 5 K.
 
 ## [2026.12.0] - 2026-12-02
 

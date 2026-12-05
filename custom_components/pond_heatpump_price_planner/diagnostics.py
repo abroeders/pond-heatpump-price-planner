@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .coordinator import PlannerCoordinator
-from .core.efficiency import LinearEfficiency, OutdoorEfficiency
+from .core.efficiency import LiftEfficiency, LinearEfficiency
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
@@ -47,7 +47,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     }
 
 
-def _efficiency(eff: OutdoorEfficiency | None) -> dict[str, Any] | None:
+def _efficiency(eff: LiftEfficiency | None) -> dict[str, Any] | None:
     if eff is None:
         return None
     if not isinstance(eff, LinearEfficiency):

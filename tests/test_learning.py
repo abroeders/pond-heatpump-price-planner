@@ -194,8 +194,8 @@ def simulate_with_efficiency(params, days, seed=1):
     return out
 
 
-def test_slow_fit_recovers_gains_at_reference_temperature():
-    eff = LinearEfficiency(slope=0.03, t_lo=-5.0, t_hi=20.0)
+def test_slow_fit_recovers_gains_at_reference_lift():
+    eff = LinearEfficiency(beta=0.03, lift_lo=-10.0, lift_hi=20.0)
     samples = simulate_with_efficiency(
         ModelParams(gain=TRUE.gain, k_open=0.010, offset=-0.004, efficiency=eff), days=28
     )
@@ -205,4 +205,4 @@ def test_slow_fit_recovers_gains_at_reference_temperature():
     assert report.accepted, report.reason
     assert p.gain["low"] == pytest.approx(0.20, rel=0.1)
     assert p.gain["high"] == pytest.approx(0.13, rel=0.15)
-    assert all(h.w_outdoor != 0.0 for h in c.window(28))
+    assert all(h.w_delta != 0.0 for h in c.window(28))

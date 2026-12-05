@@ -85,7 +85,7 @@ The integration is split in two layers:
 | Liskov / immutability | fits return new `ModelParams` (via `copy()`), never mutate their input | fits can be chained and compared safely |
 | Interface segregation | small protocols (`Fitter.fit`, `HistorySource.series`, `Planner.make_plan`, `AttributeParser.parse`) | implementations need only what they use |
 | **Strategy** + **Chain of responsibility** | `AttributeParser` implementations (`DictListParser`, `PlainListParser`) tried in turn by `parse_intervals` | a new price format is a new parser; the planner never sees attribute formats |
-| **Strategy** (+ **Null object**) | `OutdoorEfficiency` protocol, `LinearEfficiency`, `ConstantEfficiency` (#73) | the outdoor dependence of the heating rate is one replaceable factor in `ModelParams`; without a fit `ConstantEfficiency` leaves model, learning and plan unchanged |
+| **Strategy** (+ **Null object**) | `LiftEfficiency` protocol, `LinearEfficiency`, `ConstantEfficiency` (#73, #77) | the dependence of the heating rate on the temperature lift ΔT is one replaceable factor in `ModelParams`; without a fit `ConstantEfficiency` leaves model, learning and plan unchanged |
 | Open/closed + **Strategy** | `Planner` protocol, `DynamicProgrammingPlanner` | another optimiser can replace it without touching callers (the tuning takes any `Planner`) |
 | **Strategy** | `SetpointStrategy` protocol, `OffsetSetpoint` | another heat pump can be controlled differently without touching the controller |
 | **Strategy** + **Null object** | `PresetStrategy` protocol, `CapacityPreset`, `NoPreset` | the preset per mode is a separate decision; without presets the controller needs no special case |
@@ -126,7 +126,7 @@ classDiagram
         +float offset
         +float start_factor
         +list fitted
-        +OutdoorEfficiency efficiency
+        +LiftEfficiency efficiency
         +k(cover) float
         +rate(mode, t_out) float
         +step(temp, mode, t_out, starting, cover) float
@@ -158,25 +158,25 @@ classDiagram
         +str tz
         +ModeClassifier classifier
         +bool cover
-        +OutdoorEfficiency efficiency
+        +LiftEfficiency efficiency
         +hours() list~Hour~
         +window(days) list~Hour~
     }
-    class OutdoorEfficiency {
+    class LiftEfficiency {
         <<interface>>
-        +factor(t_out) float
+        +factor(lift) float
     }
     class ConstantEfficiency {
-        +factor(t_out) float
+        +factor(lift) float
     }
     class LinearEfficiency {
-        +float slope
-        +float t_ref
-        +float t_lo
-        +float t_hi
+        +float beta
+        +float lift_ref
+        +float lift_lo
+        +float lift_hi
         +float hours
         +str source
-        +factor(t_out) float
+        +factor(lift) float
     }
     class Fitter {
         <<interface>>
@@ -235,10 +235,10 @@ classDiagram
     Learner ..> FitReport : collects
     Fitter ..> LearningContext : reads
     Fitter ..> ModelParams : returns new
-    OutdoorEfficiency <|.. ConstantEfficiency
-    OutdoorEfficiency <|.. LinearEfficiency
-    ModelParams o-- "1" OutdoorEfficiency
-    LearningContext o-- "1" OutdoorEfficiency
+    LiftEfficiency <|.. ConstantEfficiency
+    LiftEfficiency <|.. LinearEfficiency
+    ModelParams o-- "1" LiftEfficiency
+    LearningContext o-- "1" LiftEfficiency
     LearningContext o-- ModeClassifier
     LearningContext o-- "*" Sample
     LearningContext ..> Hour : aggregates
@@ -331,7 +331,7 @@ sequenceDiagram
     Timer->>Ctx: LearningContext(store.samples, now, tz, classifier, cover, efficiency)
     Timer->>L: learn(store.params, ctx)
     L->>Slow: fit(params, ctx)
-    Slow->>Ctx: window(28 d), regressor w · f(outdoor)
+    Slow->>Ctx: window(28 d), regressor w · f(w_delta)
     Ctx->>Ctx: hours() computed once (hourly aggregate)
     Slow-->>L: params′, FitReport
     L->>Cool: fit(params′, ctx)
@@ -491,7 +491,7 @@ sequenceDiagram
 ```mermaid
 flowchart TB
     T["for t = N−1 … 0"] --> P["for previous mode p, next mode m"]
-    P --> S["T′ = step(grid, m, outdoor[t], starting = p off and m on)"]
+    P --> S["T′ = step(grid, m, outdoor[t], starting = p off and m on), rate from rates[t, m, i] = rate(m) · f(T_i − outdoor[t])"]
     S --> C["cost = energy[t, m] (+ surcharge) + start penalty + preset penalty (capacity mode ↔ low/high) + band penalty(T′) + V[t+1, m](T′)"]
     C --> M["V[t, p] = min over m; policy[t, p] = argmin"]
     M --> T
@@ -538,11 +538,13 @@ classDiagram
         +float heat_per_flow_kwh
         +float elec_kwh
         +float out_ks, in_ks, pond_ks, pond_s
+        +float lift_ks, lift_s
         +float cal_s, cal_ks
         +float capacity_s
         +float has_sums
         +power_w Optional~float~
         +outdoor Optional~float~
+        +lift Optional~float~
         +hours float
         +to_list() list
         +from_list(row)$ CopBucket
@@ -561,13 +563,14 @@ classDiagram
     class CopResult {
         +Optional~float~ cop
         +float hours
-        +dict by_outdoor
+        +dict by_lift  <5, 5-10, 10-15, >=15 K
         +dict by_power  low, high, boost_low, boost
-        +dict hours_by_outdoor
+        +dict hours_by_lift
         +dict hours_by_power
-        +dict by_cell  outdoor bin × level
+        +dict by_cell  lift bin × level, None under 12 h
+        +dict raw_by_cell  heat / electricity, any hours
         +dict hours_by_cell
-        +dict outdoor_by_cell
+        +dict lift_by_cell  mean ΔT of the cell
     }
     class Hour {
         <<from learning.py>>
@@ -610,11 +613,11 @@ sequenceDiagram
     HA->>Calc: combine(method, flow result, pond result)
     Calc-->>HA: CopResult for the sensors
     HA->>Calc: cop_flow / cop_pond over 42 days (EFFICIENCY_DAYS)
-    HA->>Calc: fit_efficiency(result, source) for each
+    HA->>Calc: fit_efficiency(result, source) for each: ln COP per cell on ΔT
     HA->>Calc: combine_efficiency(method, flow fit, pond fit)
-    Calc-->>HA: OutdoorEfficiency
+    Calc-->>HA: LiftEfficiency
     HA->>HA: params.efficiency = efficiency
-    HA->>HA: replan with f(outdoor) per quarter
+    HA->>HA: replan with f(T_i − outdoor[t]) per quarter and grid temperature
 ```
 
 The efficiency is not stored: it is derived from the COP after every COP update and re-applied to every new

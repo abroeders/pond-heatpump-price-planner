@@ -106,9 +106,39 @@ export interface ModelSectionModel {
   heatingBoost: string | null;
   predictionError: string | null;
   learned: string | null;
-  copByOutdoor: [string, string | null][];
-  /** COP per power state (low, high, boost_low, boost) with its hours; only states that have a value */
-  copByPower: { mode: Mode; cop: string; hours: string | null }[];
+  /** efficiency change per kelvin of ΔT, e.g. "−2.1 %/K ΔT"; null without a fit */
+  efficiency: string | null;
+  copTable: CopTableModel | null;
+}
+
+export const LIFT_BINS = ["<5", "5-10", "10-15", ">=15"] as const;
+
+export type CopCellState = "full" | "dimmed" | "empty";
+
+export interface CopCell {
+  state: CopCellState;
+  /** COP with one decimal; for a dimmed cell the raw ratio of too few hours */
+  cop: string | null;
+  hours: string | null;
+  /** mean ΔT of the cell in K */
+  lift: string | null;
+}
+
+export interface CopTableRow {
+  mode: Mode;
+  cop: string | null;
+  hours: string | null;
+  cells: CopCell[];
+}
+
+export interface CopTableModel {
+  bins: readonly string[];
+  /** power levels that have hours; no boost rows without presets */
+  rows: CopTableRow[];
+  /** totals per ΔT bin */
+  totals: { cop: string | null; hours: string | null }[];
+  /** current water temperature minus outdoor temperature, e.g. "6.3" */
+  liftNow: string | null;
 }
 
 export interface CardViewModel {
@@ -183,6 +213,42 @@ export function heatPumpEntities(
     if (v) out[k as HeatPumpKey] = v;
   }
   return out;
+}
+
+function copTableModel(attrs: Record<string, any>, liftNow: number | null, language: string): CopTableModel | null {
+  const record = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, any>) : {});
+  const byPower = record(attrs.by_power);
+  const hoursByPower = record(attrs.hours_by_power);
+  const byLift = record(attrs.by_lift);
+  const hoursByLift = record(attrs.hours_by_lift);
+  const cells = record(attrs.lift_cells);
+  const h = (v: unknown) => (num(v) === null ? null : numberText(num(v)!, 1, language));
+  const cellOf = (bin: string, mode: Mode): CopCell => {
+    const c = record(record(cells[bin])[mode]);
+    const hours = num(c.hours);
+    const cop = num(c.cop);
+    const raw = num(c.raw_cop);
+    const base = { hours: h(hours), lift: h(c.lift) };
+    if (c.enough === true && cop !== null) return { state: "full", cop: h(cop), ...base };
+    if (raw !== null && (hours ?? 0) > 0) return { state: "dimmed", cop: h(raw), ...base };
+    return { state: "empty", cop: null, hours: null, lift: null };
+  };
+  const rows = POWER_MODES.map((mode) => ({
+    mode,
+    cop: h(byPower[mode]),
+    hours: (num(hoursByPower[mode]) ?? 0) > 0 ? h(hoursByPower[mode]) : null,
+    cells: LIFT_BINS.map((bin) => cellOf(bin, mode)),
+  })).filter((r) => r.hours !== null || r.cop !== null || r.cells.some((c) => c.state !== "empty"));
+  if (!rows.length) return null;
+  return {
+    bins: LIFT_BINS,
+    rows,
+    totals: LIFT_BINS.map((bin) => ({
+      cop: h(byLift[bin]),
+      hours: (num(hoursByLift[bin]) ?? 0) > 0 ? h(hoursByLift[bin]) : null,
+    })),
+    liftNow: liftNow === null ? null : numberText(liftNow, 1, language),
+  };
 }
 
 export function buildViewModel(hass: HomeAssistant, config: CardConfig, now = Date.now()): CardViewModel {
@@ -307,9 +373,8 @@ export function buildViewModel(hass: HomeAssistant, config: CardConfig, now = Da
 
   // --- switches and model -------------------------------------------------------------------------
   const sw = (key: string): SwitchModel | null => (p[key] ? { entity: p[key], on: isOn(hass, p[key]) } : null);
-  const outdoor = (state(hass, p.cop)?.attributes.by_outdoor ?? {}) as Record<string, number | null>;
-  const byPower = (state(hass, p.cop)?.attributes.by_power ?? {}) as Record<string, number | null>;
-  const hoursByPower = (state(hass, p.cop)?.attributes.hours_by_power ?? {}) as Record<string, number | null>;
+  const copTable = copTableModel(copEntity?.attributes ?? {}, num(copEntity?.attributes.lift_now), language);
+  const slope = num(copEntity?.attributes.lift_slope);
   const coolingEntity = state(hass, p.cooling_coefficient);
   const ca = available(coolingEntity) ? coolingEntity.attributes : {};
   const coverOn = p.insulation_cover ? isOn(hass, p.insulation_cover) : false;
@@ -341,12 +406,9 @@ export function buildViewModel(hass: HomeAssistant, config: CardConfig, now = Da
     learned: available(state(hass, p.model_status))
       ? time(state(hass, p.model_status)!.state, language)
       : null,
-    copByOutdoor: Object.entries(outdoor).map(([k, v]) => [k, v === null ? null : numberText(Number(v), 1, language)]),
-    copByPower: POWER_MODES.filter((m) => num(byPower[m]) !== null).map((m) => ({
-      mode: m,
-      cop: numberText(num(byPower[m])!, 1, language),
-      hours: num(hoursByPower[m]) === null ? null : `${numberText(num(hoursByPower[m])!, 1, language)} h`,
-    })),
+    efficiency:
+      slope === null ? null : `${slope < 0 ? "−" : slope > 0 ? "+" : ""}${numberText(Math.abs(slope), 1, language)} %/K ΔT`,
+    copTable,
   };
 
   const planMissing = plan ? null : available(mode) ? String(mode.attributes.reason ?? "no_plan") : "unavailable";

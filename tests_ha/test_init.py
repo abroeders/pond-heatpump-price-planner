@@ -326,13 +326,13 @@ async def test_flow_cop_shows_its_inlet_and_outlet_correction(hass: HomeAssistan
     assert attrs["calibrating"] is False
 
 
-async def test_outdoor_efficiency_attributes(hass: HomeAssistant, pond_states) -> None:
+async def test_lift_efficiency_attributes(hass: HomeAssistant, pond_states) -> None:
     await setup_in(hass, "en", "auto")
     attrs = state(hass, "sensor", "cop").attributes
-    for key in ("outdoor_slope", "outdoor_factor", "outdoor_range", "outdoor_fit_hours", "outdoor_cells"):
+    for key in ("lift_slope", "lift_factor", "lift_range", "lift_fit_hours", "lift_cells", "lift_now"):
         assert key in attrs
-    assert attrs["outdoor_reference"] == 10.0
-    assert attrs["outdoor_slope"] is None and attrs["outdoor_cells"] == {}  # no fit without data
+    assert attrs["lift_reference"] == 5.0
+    assert attrs["lift_slope"] is None and attrs["lift_cells"] == {}  # no fit without data
     assert "rate_now" in state(hass, "sensor", "heating_rate_low").attributes
 
 
