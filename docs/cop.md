@@ -147,46 +147,70 @@ $$
 \mathrm{COP}_{avg} = \tfrac12 \left(\mathrm{COP}_1 + \mathrm{COP}_2\right)
 $$
 
-- The same holds for each breakdown (outdoor temperature, power level).
+- The same holds for each breakdown (temperature lift ΔT, power level).
 - Where one method has no value, the other one is used.
 
 ## Breakdowns
 
 | Breakdown | Groups |
 |---|---|
-| Outdoor temperature | < 5 °C, 5–10 °C, 10–15 °C, ≥ 15 °C (method 1 uses the heat pump's air inlet sensor if configured, method 2 the outdoor sensor) |
+| Temperature lift ΔT | < 5 K, 5–10 K, 10–15 K, ≥ 15 K; ΔT is the water temperature minus the outdoor temperature (pond sensor, else the heat pump inlet; outdoor from the heat pump's air inlet sensor if configured, else the outdoor sensor) |
 | Power level | low (< 650 W), high (≥ 650 W), the thresholds of the thermal model |
 
 A group with fewer than 24 hours shows no value. Each group shows its number of hours.
 
-## Outdoor dependence
+## Temperature lift and COP
 
-A heat pump delivers less heat per kWh when the air is cold. The planner turns the measured COP into a
-correction $f(T_{out})$ on the heating rate, so that with similar prices it prefers the warmer quarters.
+A heat pump moves heat from the outdoor air into the water. The larger the temperature difference it has to
+bridge, the lower its COP: the ideal (Carnot) COP is $T_{water} / (T_{water} - T_{out})$ in kelvin.
 
-Cold hours are more often run in high or boost, whose COP is lower because of the mode and not the cold. A
-COP per outdoor bin over all modes would mix both effects. So the COP is kept per **cell**: outdoor bin
-(< 5, 5–10, 10–15, ≥ 15 °C) × power level, with its hours and the hour-weighted mean outdoor temperature
-$\bar T_b$ of the cell. One common slope is then fitted with a level of its own per power level, weighted
-by the hours of the cell:
+**ΔT** is the water temperature minus the outdoor temperature: how far the heat pump has to lift the heat.
+The smaller ΔT, the higher the COP. It is negative when the air is warmer than the water. It is not the
+outdoor temperature alone that decides the COP: a pond at 22 °C in summer and one at 12 °C in winter have a
+different ΔT at the same outdoor temperature, and so a different COP. That is why the COP is broken down by ΔT,
+and why the planner corrects the heating rate with $f(\Delta T)$: with similar prices it prefers the quarters
+in which the water is colder relative to the air.
+
+Hours with a large ΔT are more often run in high or boost, whose COP is lower because of the mode and not the
+lift. A COP per ΔT bin over all modes would mix both effects. So the COP is kept per **cell**: ΔT bin
+(< 5, 5–10, 10–15, ≥ 15 K) × power level, with its hours and the hour-weighted mean $\overline{\Delta T}_b$
+of the cell. One common slope is then fitted with a level of its own per power level, weighted by the hours
+of the cell:
 
 $$
-\ln \text{COP}_{m,b} = a_m + \beta \cdot (\bar T_b - T_{ref})
+\ln \text{COP}_{m,b} = a_m - \beta \cdot (\overline{\Delta T}_b - \Delta T_{ref})
 $$
 
 | Item | Value |
 |---|---|
-| Reference temperature $T_{ref}$ | 10 °C; the learned gains are the gains at this temperature |
-| Window | 42 days (the full retention), longer than the COP window because the slope needs a spread in outdoor temperature |
+| Reference lift $\Delta T_{ref}$ | 5 K; the learned gains are the gains at this lift |
+| Window | 42 days (the full retention), longer than the COP window because the slope needs a spread in ΔT |
 | Cell | counts from 12 hours |
 | Fit | needs one power level with cells in two bins whose means are at least 3 K apart, and at least 48 hours in those cells; otherwise there is no fit and $f = 1$ |
-| Slope $\beta$ | limited to 0–4 %/K; a COP that rises with the cold is not used |
+| Slope $\beta$ | limited to 0–4 %/K; a COP that rises with the lift is not used. $\beta \ge 0$ means "COP falls with the lift"; the card and `lift_slope` show it signed (e.g. −2.1 %/K) |
 | Range | the measured cell means, widened by 2 K on both sides; outside it $f$ stays flat |
-| Factor | $f(T) = 1 + \beta \cdot (T - T_{ref})$, limited to 0.6–1.4 |
+| Factor | $f(\Delta T) = 1 - \beta \cdot (\Delta T - \Delta T_{ref})$, limited to 0.6–1.4 |
 
 The data comes from the configured COP method. With *flow* or *pond* the fit of that method is used. With
 *average* the slopes of both fits are averaged, weighted by their hours, over the union of their ranges.
-The fit is repeated after every COP update and is not stored.
+The fit is repeated after every COP update and is not stored. For hours stored before ΔT was recorded, ΔT is
+taken from the stored water and outdoor temperatures, so the history is used straight away.
+
+### Reading the table on the card
+
+The model section of the [card](card.md) shows the COP as a cross table: a row per power level that has
+hours (boost rows only with presets), a column per ΔT bin (always the four), and totals per row and column.
+
+| Cell | Meaning |
+|---|---|
+| COP in normal type | the cell has at least 12 hours: it counts for the fit |
+| COP dimmed | 0–12 hours: the ratio is measured but too uncertain for the fit |
+| – | no hours |
+
+Hover over a cell (a tap on a touch screen) for its hours and mean ΔT. Below the table the card shows the
+current ΔT ("now 6.3 K") and, in the model rows, the fitted efficiency, for example "Efficiency: −2.1 %/K ΔT":
+per kelvin more lift the COP is 2.1 % lower. Expect the COP to fall from left to right in every row; the
+columns fill up as the seasons change.
 
 ## Heat loss coefficient (W/K)
 

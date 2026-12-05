@@ -90,7 +90,7 @@ See [COP, heat loss and thermal power](cop.md) for the formulas.
 
 | Key | Unit | Meaning | Attributes |
 |---|---|---|---|
-| `cop` | – | COP by the chosen method over the COP window | `by_outdoor`, `by_power`, `hours`, `hours_by_outdoor`, `hours_by_power`, `window_days`, `method`, and the outdoor attributes below |
+| `cop` | – | COP by the chosen method over the COP window | `by_lift`, `by_power`, `hours`, `hours_by_lift`, `hours_by_power`, `window_days`, `method`, and the ΔT attributes below |
 | `cop_flow` | – | COP by the flow method | as above, `flow`, `inlet`, `outlet_offset`, `offset_source` (`learned`, `manual`, `none`), `calibration_hours`, `calibrating` (see [COP](cop.md#calibrating-whole-degree-sensors)) |
 | `cop_pond` | – | COP by the pond method (the pool method for a pool) | as above, `loss_a_w`, `loss_b_w_per_k` |
 | `heat_loss` | W/K | heat lost per kelvin water–outdoor difference (model) | `loss_a_w`, `loss_b_w_per_k`, `cover` |
@@ -103,24 +103,27 @@ A COP is unknown until there are at least 24 counted hours in the window, and a 
 value below 24 hours. The pond or pool values need `pond_volume`; the flow COP needs `flow` and the water outlet
 link.
 
-**Outdoor attributes** (COP sensor `cop` only, also before a COP is known; see [Outdoor dependence](cop.md#outdoor-dependence)). They describe
-the correction of the heating rate that is in use, which comes from the configured COP method.
+**`by_lift`** and **`hours_by_lift`** have four keys, the ΔT bins (water minus outdoor temperature): `<5`, `5-10`, `10-15` and `>=15` K. They replace `by_outdoor` and `hours_by_outdoor` (#77).
+
+**ΔT attributes** (COP sensor `cop` only, also before a COP is known; see [Temperature lift and COP](cop.md#temperature-lift-and-cop)). They describe
+the correction of the heating rate that is in use, which comes from the configured COP method. They replace the `outdoor_*` attributes (#77).
 
 | Attribute | Meaning |
 |---|---|
-| `outdoor_slope` | slope of the heating rate in %/K; empty without a fit |
-| `outdoor_factor` | factor *f* at the current outdoor temperature; empty when the outdoor temperature is unknown |
-| `outdoor_reference` | reference temperature (10 °C): the heating rates are the rates at this temperature |
-| `outdoor_range` | `[low, high]` outdoor temperatures between which *f* changes; empty without a fit |
-| `outdoor_fit_hours` | hours in the cells the fit is made from; empty without a fit |
-| `outdoor_cells` | COP per cell `"<bin>/<level>"` with `cop`, `hours` and the mean `outdoor` temperature, for cells with hours; not recorded in the history |
+| `lift_slope` | change of the heating rate per kelvin ΔT in %/K, signed (e.g. −2.1: the COP falls with the lift); empty without a fit |
+| `lift_now` | current ΔT: water (pond sensor, else heat pump inlet) − outdoor temperature, in K; empty when unknown; not recorded in the history |
+| `lift_factor` | factor *f* at the current ΔT; empty when the water or outdoor temperature is unknown |
+| `lift_reference` | reference lift (5 K): the heating rates are the rates at this ΔT |
+| `lift_range` | `[low, high]` ΔT between which *f* changes; empty without a fit |
+| `lift_fit_hours` | hours in the cells the fit is made from; empty without a fit |
+| `lift_cells` | COP per cell, `{bin: {level: {...}}}` with `cop` (empty under 12 hours), `raw_cop` (heat / electricity, whatever the hours), `enough` (12 hours or more), `hours` and the mean `lift`, for cells with hours; not recorded in the history |
 
 ## Diagnostics
 
 | Key | Unit | Meaning | Attributes |
 |---|---|---|---|
 | `cooling_coefficient` | 1/h | cooling of the water to the outdoor air, for the current cover state | `k_open`, `k_cover` (empty until learned), `k_cover_used`, `k_cover_learned`, `cooling_open_k_day`, `cooling_cover_k_day`, `cover_saving` (see below) |
-| `heating_rate_low` | K/h | how fast low power warms the water, at 10 °C outdoor | `gain`, `power_kw`, `rate_now` |
+| `heating_rate_low` | K/h | how fast low power warms the water, at a ΔT of 5 K | `gain`, `power_kw`, `rate_now` |
 | `heating_rate_high` | K/h | the same for high power | `gain`, `power_kw`, `rate_now` |
 | `heating_rate_boost` | K/h | the same for boost; only with [presets](configuration.md#boost-capacity-preset) | `gain`, `power_kw`, `rate_now` |
 | `heating_rate_boost_low` | K/h | the same for boost low; only with [presets](configuration.md#boost-capacity-preset) | `gain`, `power_kw`, `rate_now` |
