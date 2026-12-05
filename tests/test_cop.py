@@ -8,6 +8,7 @@ from core.cop import (
     CopResult,
     FlowAccumulator,
     LossFit,
+    LossSelection,
     _summarize,
     backfill_bucket_presets,
     capacity_kwh_per_k,
@@ -16,8 +17,10 @@ from core.cop import (
     cop_pond,
     fit_loss,
     heat_loss_w_per_k,
+    loss_hours,
     model_check,
     outlet_offset,
+    select_loss,
     thermal_power_w,
 )
 from core.learning import Hour, hourly
@@ -237,6 +240,8 @@ def test_reference_pond_method(reference):
     capacity = capacity_kwh_per_k(21)
     loss = fit_loss(hours, capacity, now, days=40)
     assert loss is not None and 0.1 < loss.b_kw_per_k < 0.4
+    assert loss.fitted_at == now and loss.capacity == capacity
+    assert loss_hours(hours, now, days=40) == loss.hours
     res = cop_pond(hours, loss, capacity, now, window_days=40)
     assert res.cop == pytest.approx(5.5, abs=0.3)
     assert 1.3 < res.by_power["low"] / res.by_power["high"] < 1.7
@@ -377,3 +382,33 @@ def test_combine_keeps_cells_of_both():
     assert c.hours_by_cell[("<5", "low")] == 20.0
     assert c.lift_by_cell[("<5", "low")] == pytest.approx(3.0)
     assert c.raw_by_cell[("<5", "low")] == pytest.approx(3.5)
+
+
+def test_loss_fit_roundtrip_and_malformed_data():
+    fit = LossFit(0.6, 0.2, 100, 1000.0, 24.4)
+    assert LossFit.from_dict(fit.to_dict()) == fit
+    assert LossFit.from_dict({"a_kw": 0.6, "b_kw_per_k": 0.2, "hours": 100}) == LossFit(0.6, 0.2, 100)
+    assert LossFit.from_dict(None) is None
+    assert LossFit.from_dict([1, 2, 3]) is None
+    assert LossFit.from_dict({"b_kw_per_k": 0.2, "hours": 100}) is None
+    assert LossFit.from_dict({"a_kw": "x", "b_kw_per_k": 0.2, "hours": 100}) is None
+
+
+def test_select_loss_prefers_fresh_then_stored_then_none():
+    fresh = LossFit(0.5, 0.2, 60, 2000.0, 24.4)
+    stored = LossFit(0.6, 0.3, 90, 1000.0, 24.4)
+    assert select_loss(fresh, stored, 24.4, 60) == LossSelection(fresh, "fresh", 60, 48)
+    sel = select_loss(None, stored, 24.4, 10)
+    assert sel.source == "stored" and sel.fit == stored
+    sel = select_loss(None, None, 24.4, 10, hours_needed=40)
+    assert sel.source == "none" and sel.fit is None and sel.hours == 10 and sel.hours_needed == 40
+
+
+def test_stored_loss_is_rescaled_to_the_current_capacity():
+    stored = LossFit(0.6, 0.3, 90, 1000.0, 20.0)
+    fit = select_loss(None, stored, 30.0, 10).fit
+    assert fit.a_kw == pytest.approx(0.9) and fit.b_kw_per_k == pytest.approx(0.45)
+    assert fit.capacity == 30.0 and fit.hours == 90 and fit.fitted_at == 1000.0
+    assert select_loss(None, stored, 20.0, 10).fit == stored
+    no_capacity = LossFit(0.6, 0.3, 90, 1000.0, None)
+    assert select_loss(None, no_capacity, 30.0, 10).fit == no_capacity

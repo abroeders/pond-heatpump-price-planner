@@ -223,10 +223,12 @@ classDiagram
     class PlannerStore {
         +list~Sample~ samples
         +ModelParams params
+        +Optional~LossFit~ loss_fit
         +async_load()
         +add(sample)
         +replace_samples(samples)
         +set_params(params)
+        +set_loss_fit(fit)
         +async_save()
     }
     Fitter <|.. SlowFit
@@ -558,7 +560,17 @@ classDiagram
         +float a_kw
         +float b_kw_per_k
         +int hours
+        +Optional~float~ fitted_at
+        +Optional~float~ capacity
         +loss_kw(delta) float
+        +to_dict() dict
+        +from_dict(data)$ Optional~LossFit~
+    }
+    class LossSelection {
+        +Optional~LossFit~ fit
+        +str source  fresh, stored, none
+        +int hours
+        +int hours_needed
     }
     class CopResult {
         +Optional~float~ cop
@@ -583,6 +595,8 @@ classDiagram
     CopBucket ..> CopResult : cop_flow(inlet, offset)
     OutletOffset ..> CopResult : corrects the outlet
     Hour ..> LossFit : fit_loss
+    LossFit ..> LossSelection : select_loss(fresh, stored)
+    LossSelection o-- "0..1" LossFit
     Hour ..> CopResult : cop_pond
     LossFit ..> CopResult : cop_pond
     CopResult ..> CopResult : combine(method)
@@ -590,7 +604,8 @@ classDiagram
 ```
 
 Module functions: `capacity_kwh_per_k`, `heat_loss_w_per_k`, `thermal_power_w` (from `ModelParams`),
-`cop_flow`, `fit_loss`, `cop_pond`, `combine` (flow, pond or average), `model_check`.
+`cop_flow`, `loss_hours`, `fit_loss`, `select_loss` (fresh fit, else the stored one rescaled to the current
+capacity, else none, #63), `cop_pond`, `combine` (flow, pond or average), `model_check`.
 
 ### 5.2 Flow method: from state changes to COP
 
@@ -609,7 +624,13 @@ sequenceDiagram
     HA->>Store: keep bucket (42 days)
     HA->>Calc: outlet_offset(buckets, now, manual)
     HA->>Calc: cop_flow(buckets, flow, now, window, inlet, offset)
-    HA->>Calc: fit_loss(hours, capacity), cop_pond(hours, loss, capacity, now, window)
+    HA->>Calc: fit_loss(hours, capacity)
+    opt fresh fit accepted
+        HA->>Store: set_loss_fit(fresh)
+    end
+    HA->>Calc: select_loss(fresh, store.loss_fit, capacity, loss_hours(hours))
+    Calc-->>HA: LossSelection (fit, source, hours, hours needed)
+    HA->>Calc: cop_pond(hours, selection.fit, capacity, now, window)
     HA->>Calc: combine(method, flow result, pond result)
     Calc-->>HA: CopResult for the sensors
     HA->>Calc: cop_flow / cop_pond over 42 days (EFFICIENCY_DAYS)
@@ -1076,7 +1097,7 @@ sequenceDiagram
         O->>U: settings_pool
     end
     O->>HA: save options, reload entry
-    Note over HA: names and icons follow the water type; keys, unique IDs and entity IDs stay
+    Note over HA: names and icons follow the water type, but keys, unique IDs and entity IDs stay
 ```
 
 ## 8. Lovelace card (#10)

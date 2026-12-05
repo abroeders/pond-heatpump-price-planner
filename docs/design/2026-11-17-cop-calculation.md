@@ -180,7 +180,7 @@ class FlowAccumulator:          # fed with state changes, yields hourly buckets
     def update(self, t, *, power=None, t_in=None, t_out=None, energy=None) -> None
     def close_hour(self, t) -> list[CopBucket]  # all hours finished since the last call (#30)
 def cop_flow(buckets, now, window_days, low_w, high_w) -> CopResult
-def fit_loss(samples, now, days, capacity) -> LossFit | None
+def fit_loss(samples, now, days, capacity) -> LossFit | None  # stored fallback: 2026-12-05-stored-loss-fit.md (#63)
 def cop_pond(samples, loss, now, window_days, capacity, low_w, high_w) -> CopResult
 ```
 

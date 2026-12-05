@@ -36,6 +36,19 @@ def _ts(epoch: float | None) -> datetime | None:
     return datetime.fromtimestamp(epoch, UTC) if epoch else None
 
 
+def _loss_attrs(c: PlannerCoordinator) -> dict[str, Any]:
+    """Where the heat-loss fit of the pond method comes from, or why there is none."""
+    sel = _d(c).loss_selection
+    if sel is None:
+        return {}
+    return {
+        "loss_source": sel.source,
+        "loss_fitted_at": _ts(sel.fit.fitted_at) if sel.fit else None,
+        "loss_hours": sel.hours,
+        "loss_hours_needed": sel.hours_needed,
+    }
+
+
 def _round(value: float | None, digits: int) -> float | None:
     return round(value, digits) if value is not None else None
 
@@ -260,6 +273,7 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
             **_cop_attrs(_d(c).cop_pond, c),
             "loss_a_w": _round(_d(c).loss.a_kw * 1000, 0) if _d(c).loss else None,
             "loss_b_w_per_k": _round(_d(c).loss.b_kw_per_k * 1000, 0) if _d(c).loss else None,
+            **_loss_attrs(c),
         },
     ),
     PlannerSensorDescription(

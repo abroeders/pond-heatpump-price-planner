@@ -3,6 +3,8 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from custom_components.pond_heatpump_price_planner.const import DEFAULT_OPTIONS, DOMAIN
+from custom_components.pond_heatpump_price_planner.core.cop import LossFit
+from custom_components.pond_heatpump_price_planner.storage import PlannerStore
 
 from .conftest import CLIMATE, LINKS
 
@@ -505,3 +507,23 @@ async def test_start_updates_thermal_power_without_waiting_for_the_quarter(
     hass.states.async_set(POWER, "900", {"device_class": "power", "unit_of_measurement": "W"})
     await hass.async_block_till_done()
     assert state(hass, "sensor", "thermal_power").attributes["mode"] == "high"
+
+
+async def test_accepted_loss_fit_survives_a_reload_of_the_store(hass: HomeAssistant, pond_states) -> None:
+    entry = await setup(hass)
+    fit = LossFit(0.6, 0.2, 100, 1000.0, 24.4)
+    entry.runtime_data.store.set_loss_fit(fit)
+    await entry.runtime_data.store.async_save()
+
+    reloaded = PlannerStore(hass, entry.entry_id)
+    await reloaded.async_load()
+    assert reloaded.loss_fit == fit
+
+
+async def test_cop_pond_sensor_tells_where_the_loss_fit_comes_from(hass: HomeAssistant, pond_states) -> None:
+    entry = await setup(hass)
+    hass.data["_entry_id"] = entry.entry_id
+    attributes = state(hass, "sensor", "cop_pond").attributes
+    assert attributes["loss_source"] == "none"  # no history, so no fresh and no stored fit
+    assert attributes["loss_hours"] == 0 and attributes["loss_fitted_at"] is None
+    assert attributes["loss_hours_needed"] == 48

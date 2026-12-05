@@ -426,25 +426,71 @@ def cop_flow(
     return _summarize(rows, min_hours)
 
 
+LOSS_DAYS = 21  # window of the loss fit
+LOSS_MIN_HOURS = 48  # usable off-hours needed for a loss fit
+
+
 @dataclass
 class LossFit:
     a_kw: float  # constant loss
     b_kw_per_k: float  # loss per kelvin pond-outdoor difference
     hours: int
+    fitted_at: float | None = None  # epoch seconds of the fit
+    capacity: float | None = None  # kWh/K the fit was made with
 
     def loss_kw(self, delta: float) -> float:
         return self.a_kw + self.b_kw_per_k * delta
 
+    def to_dict(self) -> dict[str, float | int | None]:
+        return {
+            "a_kw": self.a_kw,
+            "b_kw_per_k": self.b_kw_per_k,
+            "hours": self.hours,
+            "fitted_at": self.fitted_at,
+            "capacity": self.capacity,
+        }
+
+    @classmethod
+    def from_dict(cls, data: object) -> LossFit | None:
+        """The stored fit, or None for missing or malformed data."""
+        if not isinstance(data, dict):
+            return None
+        try:
+            fitted_at, capacity = data.get("fitted_at"), data.get("capacity")
+            return cls(
+                float(data["a_kw"]),
+                float(data["b_kw_per_k"]),
+                int(data["hours"]),
+                None if fitted_at is None else float(fitted_at),
+                None if capacity is None else float(capacity),
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
+
+
+def _off_hours(hours: Sequence[Hour], now: float, days: float) -> list[Hour]:
+    """Hours usable for the loss fit: heat pump off during the whole slope window."""
+    start = now - days * 86400
+    return [h for h in hours if h.slope is not None and start <= h.t < now and not any(h.w.values())]
+
+
+def loss_hours(hours: Sequence[Hour], now: float, days: float = LOSS_DAYS) -> int:
+    """Number of usable off-hours in the window of the loss fit."""
+    return len(_off_hours(hours, now, days))
+
 
 def fit_loss(
-    hours: Sequence[Hour], capacity: float, now: float, days: float = 21, min_hours: int = 48
+    hours: Sequence[Hour],
+    capacity: float,
+    now: float,
+    days: float = LOSS_DAYS,
+    min_hours: int = LOSS_MIN_HOURS,
 ) -> LossFit | None:
     """Fit −capacity · dT/dt = a + b · (pond − outdoor) on hours with the heat pump off.
 
     Off means: off during the whole slope window of the hour.
     """
-    start = now - days * 86400
-    rows = [h for h in hours if h.slope is not None and start <= h.t < now and not any(h.w.values())]
+    rows = _off_hours(hours, now, days)
     if len(rows) < min_hours:
         return None
     y = -capacity * np.array([h.slope for h in rows])
@@ -452,7 +498,38 @@ def fit_loss(
     (a, b), *_ = np.linalg.lstsq(x, y, rcond=None)
     if b <= 0:
         return None
-    return LossFit(float(a), float(b), len(rows))
+    return LossFit(float(a), float(b), len(rows), now, capacity)
+
+
+@dataclass
+class LossSelection:
+    """The loss fit in use and where it comes from."""
+
+    fit: LossFit | None
+    source: str  # "fresh", "stored" or "none"
+    hours: int  # usable off-hours in the window now
+    hours_needed: int = LOSS_MIN_HOURS
+
+
+def select_loss(
+    fresh: LossFit | None,
+    stored: LossFit | None,
+    capacity: float | None,
+    hours: int,
+    hours_needed: int = LOSS_MIN_HOURS,
+) -> LossSelection:
+    """A fresh fit, else the stored one (rescaled to the current capacity), else none."""
+    if fresh is not None:
+        return LossSelection(fresh, "fresh", hours, hours_needed)
+    if stored is None:
+        return LossSelection(None, "none", hours, hours_needed)
+    fit = stored
+    if capacity and stored.capacity and capacity != stored.capacity:
+        scale = capacity / stored.capacity
+        fit = LossFit(
+            stored.a_kw * scale, stored.b_kw_per_k * scale, stored.hours, stored.fitted_at, capacity
+        )
+    return LossSelection(fit, "stored", hours, hours_needed)
 
 
 def cop_pond(
