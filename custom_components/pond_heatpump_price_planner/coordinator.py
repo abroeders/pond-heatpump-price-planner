@@ -81,6 +81,7 @@ from .core.cop import (
     CopResult,
     FlowAccumulator,
     LossFit,
+    LossSelection,
     OutletOffset,
     backfill_bucket_presets,
     capacity_kwh_per_k,
@@ -89,8 +90,10 @@ from .core.cop import (
     cop_pond,
     fit_loss,
     heat_loss_w_per_k,
+    loss_hours,
     model_check,
     outlet_offset,
+    select_loss,
     thermal_power_w,
 )
 from .core.costs import EnergyCosts
@@ -168,6 +171,7 @@ class PlannerData:
     efficiency_flow: LinearEfficiency | None = None
     efficiency_pond: LinearEfficiency | None = None
     loss: LossFit | None = None
+    loss_selection: LossSelection | None = None
     heat_loss_w_per_k: float | None = None
     thermal_power_w: float | None = None
     flow_mean_w: float | None = None
@@ -633,7 +637,11 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             offset=offset.offset or 0.0,
         )
         hours = hourly(self.store.samples, self.hass.config.time_zone, self.classifier)
-        loss = fit_loss(hours, capacity, now) if capacity else None
+        fresh = fit_loss(hours, capacity, now) if capacity else None
+        if fresh is not None:
+            self.store.set_loss_fit(fresh)
+        selection = select_loss(fresh, self.store.loss_fit, capacity, loss_hours(hours, now))
+        loss = selection.fit
         pond_result = cop_pond(hours, loss, capacity, now, window)
         eff_flow_result = cop_flow(
             self.store.buckets,
@@ -651,6 +659,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         d.efficiency = combine_efficiency(self.settings[SET_COP_METHOD], d.efficiency_flow, d.efficiency_pond)
         self.params.efficiency = d.efficiency
         d.cop_flow, d.cop_pond, d.loss, d.outlet_offset = flow_result, pond_result, loss, offset
+        d.loss_selection = selection
         d.cop = combine(self.settings[SET_COP_METHOD], flow_result, pond_result)
         d.model_check = model_check(self.params, flow_result, pond_result)
         counted = [b for b in self.store.buckets if now - window * 86400 <= b.t < now and b.seconds]

@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import DEFAULT_SETTINGS, DOMAIN
-from .core.cop import CopBucket
+from .core.cop import CopBucket, LossFit
 from .core.model import ModelParams
 from .core.samples import QUARTER, RETENTION_DAYS, Sample, merge, prune
 
@@ -51,6 +51,15 @@ class PlannerStore:
 
     def set_params(self, params: ModelParams) -> None:
         self.params = params
+        self.schedule_save()
+
+    @property
+    def loss_fit(self) -> LossFit | None:
+        """The last accepted heat-loss fit, or None."""
+        return LossFit.from_dict(self.extra.get("loss_fit"))
+
+    def set_loss_fit(self, fit: LossFit) -> None:
+        self.extra["loss_fit"] = fit.to_dict()
         self.schedule_save()
 
     def set_setting(self, key: str, value: Any) -> None:
