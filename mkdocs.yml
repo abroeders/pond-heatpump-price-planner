@@ -1,5 +1,5 @@
 # Documentation site on GitHub Pages (#56), built from docs/ by .github/workflows/docs.yml
-site_name: Pond Heat Pump Price Planner
+site_name: Pond/Pool Heat Pump Price Planner
 site_description: Home Assistant integration that heats a pond with a heat pump at the lowest cost
 site_url: https://abroeders.github.io/pond-heatpump-price-planner/
 repo_url: https://github.com/abroeders/pond-heatpump-price-planner

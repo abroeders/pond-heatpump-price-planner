@@ -5,7 +5,7 @@ import { DEVICE, fakeHass, plan, pondHistory } from "./fixtures";
 
 async function mount(hass = fakeHass(), extra: Record<string, unknown> = {}) {
   const card = document.createElement("pond-heatpump-planner-card") as any;
-  card.setConfig({ type: "custom:pond-heatpump-planner-card", device_id: DEVICE, heat_pump: { fan: "binary_sensor.fan", flow: "binary_sensor.flow" }, ...extra });
+  card.setConfig({ type: "custom:pond-heatpump-planner-card", device_id: DEVICE, heat_pump: { fan: "binary_sensor.fan", flow: "binary_sensor.flow", air_in: "sensor.air_in" }, ...extra });
   card.hass = hass;
   document.body.appendChild(card);
   await card.updateComplete;
@@ -42,6 +42,22 @@ describe("card", () => {
     expect(side.querySelector(".switches")).not.toBeNull();
   });
 
+  it("draws a pool with a ladder and pool texts, and a pond without the attribute", async () => {
+    const pond = await mount();
+    expect(pond.shadowRoot.querySelector(".ladder")).toBeNull();
+    expect(pond.shadowRoot.querySelector(".illustration").textContent).toContain("pond");
+    document.body.innerHTML = "";
+    const hass = fakeHass();
+    hass.states["sensor.pond_mode"].attributes.water_type = "pool";
+    const pool = await mount(hass);
+    const svg = pool.shadowRoot.querySelector(".illustration");
+    expect(svg.querySelector(".ladder")).not.toBeNull();
+    expect(svg.querySelector(".tiles")).not.toBeNull();
+    expect(svg.textContent).toContain("pool");
+    expect(svg.textContent).not.toContain("pond");
+    expect(svg.textContent).toContain("HEAT PUMP");
+  });
+
   it("marks the current cover state and draws boost_low bars in the plan", async () => {
     const attrs = { k_open: 0.012, k_cover: null, k_cover_used: 0.0072, k_cover_learned: false, cooling_open_k_day: 1.9, cooling_cover_k_day: 1.1, cover_saving: 0.41 };
     const hass = fakeHass({ "sensor.pond_cooling_coefficient": { state: "0.012", attributes: attrs, last_updated: "x" } });
@@ -54,6 +70,32 @@ describe("card", () => {
     expect(rows).toContainEqual(["Cover saves 41 %", false]);
     expect(card.shadowRoot.querySelector(".bar.boost_low")).not.toBeNull();
     expect(card.shadowRoot.querySelector(".sw.boost_low")).not.toBeNull();
+  });
+
+  it("renders the COP cross table with tooltips, dimmed cells and the ΔT line", async () => {
+    const card = await mount();
+    const root = card.shadowRoot;
+    expect(root.querySelector(".cop-scroll table")).not.toBeNull();
+    const heads = [...root.querySelectorAll(".cop thead th")].map((c: Element) => c.textContent);
+    expect(heads).toEqual(["", "<5 K", "5-10 K", "10-15 K", ">=15 K", "total"]);
+    const cells = [...root.querySelectorAll(".cop tbody tr")].map((r: Element) => [...r.querySelectorAll("td")].map((c) => c.textContent));
+    expect(cells[0]).toEqual(["6.1", "5.2", "–", "–", "5.6"]);
+    expect(root.querySelector(".cop td.dimmed")!.getAttribute("title")).toBe("5.5 h · mean ΔT 6.8 K · too few hours for the fit");
+    expect(root.querySelector(".cop td.full")!.getAttribute("title")).toBe("20.0 h · mean ΔT 3.2 K");
+    const text = root.querySelector(".cop")!.textContent!;
+    expect(text).toContain("COP by power state and ΔT");
+    expect(text).toContain("now 6.3 K");
+    expect(root.querySelector(".model")!.textContent).toContain("Efficiency−2.1 %/K ΔT");
+  });
+
+  it("shows the ΔT text in Dutch", async () => {
+    const hass = fakeHass();
+    hass.states["sensor.pond_mode"].attributes.language = "nl";
+    const card = await mount(hass);
+    const text = card.shadowRoot.querySelector(".cop")!.textContent!;
+    expect(text).toContain("COP per vermogen en ΔT");
+    expect(text).toContain("Hoe kleiner ΔT, hoe hoger de COP.");
+    expect(text).toContain("nu 6,3 K");
   });
 
   it("offers grid options and switches layout with its width", async () => {

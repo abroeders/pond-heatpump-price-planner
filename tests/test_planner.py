@@ -3,6 +3,7 @@ import time
 import numpy as np
 import pytest
 from core.costs import EnergyCosts
+from core.efficiency import ConstantEfficiency, LinearEfficiency
 from core.model import ModelParams
 from core.planner import DynamicProgrammingPlanner, PlanRequest, _preset_change
 
@@ -238,3 +239,39 @@ def test_overshoot_does_not_fill_up_at_the_end_of_the_horizon():
 def test_ceiling():
     assert request([0.3], overshoot=2.0).ceiling == pytest.approx(15.5)
     assert request([0.3], overshoot=0.5).ceiling == pytest.approx(15.25)
+
+
+def test_constant_efficiency_gives_the_same_plan():
+    price = block_price()
+    outdoor = [4.0 + 8.0 * (q % 48 >= 24) for q in range(N)]
+    base = plan(price, outdoor=outdoor)
+    constant = plan(price, outdoor=outdoor, params=ModelParams(efficiency=ConstantEfficiency()))
+    assert constant.modes == base.modes and constant.temps == base.temps and constant.cost == base.cost
+
+
+def test_prefers_warmer_quarters_at_equal_prices():
+    outdoor = [4.0 if (q // 12) % 2 == 0 else 14.0 for q in range(N)]
+    params = ModelParams(efficiency=LinearEfficiency(beta=0.04, lift_lo=-5.0, lift_hi=15.0))
+    p = plan([0.30] * N, outdoor=outdoor, params=params)
+    cold = sum(m != "off" for q, m in enumerate(p.modes) if outdoor[q] < 10)
+    warm = sum(m != "off" for q, m in enumerate(p.modes) if outdoor[q] > 10)
+    assert warm > 1.5 * cold
+    assert min(p.temps) >= 14.7
+
+
+def test_prefers_quarters_with_colder_water_at_the_same_outdoor_temperature():
+    params = ModelParams(efficiency=LinearEfficiency(beta=0.04, lift_lo=-10.0, lift_hi=30.0))
+    p = plan([0.30] * N, outdoor=10.0, band=1.0, params=params)
+    starts = [p.temps[q - 1] for q in range(1, N) if p.modes[q] != "off" and p.modes[q - 1] == "off"]
+    assert starts and np.mean(starts) < np.mean(p.temps)
+
+
+def test_state_dependent_rates_match_step():
+    params = ModelParams(efficiency=LinearEfficiency(beta=0.04, lift_lo=-10.0, lift_hi=30.0))
+    outdoor = [4.0 + 8.0 * (q % 48 >= 24) for q in range(N)]
+    p = plan(block_price(), outdoor=outdoor, params=params)
+    temp, prev = 15.0, "off"
+    for q, mode in enumerate(p.modes):
+        temp = params.step(temp, mode, outdoor[q], starting=(prev == "off" and mode != "off"))
+        assert p.temps[q] == pytest.approx(temp)
+        prev = mode

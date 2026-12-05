@@ -3,6 +3,8 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from custom_components.pond_heatpump_price_planner.const import DEFAULT_OPTIONS, DOMAIN
+from custom_components.pond_heatpump_price_planner.core.cop import LossFit
+from custom_components.pond_heatpump_price_planner.storage import PlannerStore
 
 from .conftest import CLIMATE, LINKS
 
@@ -254,6 +256,51 @@ async def test_changing_the_language_renames_without_new_entity_ids(hass: HomeAs
     assert mode.attributes["friendly_name"] == "Pond Stand"
 
 
+async def test_changing_the_water_type_renames_without_new_ids(hass: HomeAssistant, pond_states) -> None:
+    from homeassistant.helpers import entity_registry as er
+
+    entry = await setup_in(hass, "en", "en")
+    registry = er.async_get(hass)
+    keys = ("mode", "thermostat", "predicted_temperature", "cop_pond", "pond_volume", "cop_method")
+    domains = {"mode": "sensor", "thermostat": "climate", "predicted_temperature": "sensor"}
+    domains |= {"cop_pond": "sensor", "pond_volume": "number", "cop_method": "select"}
+    before = {k: state(hass, domains[k], k).entity_id for k in keys}
+    unique_ids = {e.unique_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
+    assert state(hass, "number", "pond_volume").attributes["friendly_name"] == "Pond Pond volume"
+
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "water_type": "pool"})
+    await hass.async_block_till_done()  # the update listener reloads the entry
+
+    assert {k: state(hass, domains[k], k).entity_id for k in keys} == before
+    assert unique_ids == {e.unique_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
+    assert state(hass, "number", "pond_volume").attributes["friendly_name"] == "Pond Pool volume"
+    assert state(hass, "sensor", "cop_pond").attributes["friendly_name"] == "Pond COP pool method"
+    mode = state(hass, "sensor", "mode")
+    assert mode.attributes["water_type"] == "pool"
+    assert registry.async_get(mode.entity_id).translation_key == "mode_pool"
+    assert registry.async_get(before["pond_volume"]).translation_key == "pool_volume"
+
+
+async def test_entry_of_minor_version_1_is_migrated_to_a_pond(hass: HomeAssistant, pond_states) -> None:
+    options = {k: v for k, v in DEFAULT_OPTIONS.items() if k != "water_type"}
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Pond",
+        unique_id=CLIMATE,
+        data=LINKS,
+        options=options,
+        version=2,
+        minor_version=1,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.version == 2 and entry.minor_version == 2
+    assert entry.options == {**options, "water_type": "pond"}
+    assert entry.data == LINKS
+
+
 async def test_entry_without_language_option_is_automatic(hass: HomeAssistant, pond_states) -> None:
     options = {k: v for k, v in DEFAULT_OPTIONS.items() if k != "language"}
     entry = MockConfigEntry(
@@ -279,6 +326,16 @@ async def test_flow_cop_shows_its_inlet_and_outlet_correction(hass: HomeAssistan
     assert attrs["inlet"] == "pond"
     assert attrs["offset_source"] == "manual" and attrs["outlet_offset"] == 0.28
     assert attrs["calibrating"] is False
+
+
+async def test_lift_efficiency_attributes(hass: HomeAssistant, pond_states) -> None:
+    await setup_in(hass, "en", "auto")
+    attrs = state(hass, "sensor", "cop").attributes
+    for key in ("lift_slope", "lift_factor", "lift_range", "lift_fit_hours", "lift_cells", "lift_now"):
+        assert key in attrs
+    assert attrs["lift_reference"] == 5.0
+    assert attrs["lift_slope"] is None and attrs["lift_cells"] == {}  # no fit without data
+    assert "rate_now" in state(hass, "sensor", "heating_rate_low").attributes
 
 
 PRESETS = {**DEFAULT_OPTIONS, "preset_efficient": "quiet_heat", "preset_capacity": "quick_heat"}
@@ -450,3 +507,23 @@ async def test_start_updates_thermal_power_without_waiting_for_the_quarter(
     hass.states.async_set(POWER, "900", {"device_class": "power", "unit_of_measurement": "W"})
     await hass.async_block_till_done()
     assert state(hass, "sensor", "thermal_power").attributes["mode"] == "high"
+
+
+async def test_accepted_loss_fit_survives_a_reload_of_the_store(hass: HomeAssistant, pond_states) -> None:
+    entry = await setup(hass)
+    fit = LossFit(0.6, 0.2, 100, 1000.0, 24.4)
+    entry.runtime_data.store.set_loss_fit(fit)
+    await entry.runtime_data.store.async_save()
+
+    reloaded = PlannerStore(hass, entry.entry_id)
+    await reloaded.async_load()
+    assert reloaded.loss_fit == fit
+
+
+async def test_cop_pond_sensor_tells_where_the_loss_fit_comes_from(hass: HomeAssistant, pond_states) -> None:
+    entry = await setup(hass)
+    hass.data["_entry_id"] = entry.entry_id
+    attributes = state(hass, "sensor", "cop_pond").attributes
+    assert attributes["loss_source"] == "none"  # no history, so no fresh and no stored fit
+    assert attributes["loss_hours"] == 0 and attributes["loss_fitted_at"] is None
+    assert attributes["loss_hours_needed"] == 48

@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
+from .efficiency import ConstantEfficiency, LiftEfficiency
 from .model import BOOST_GAIN_RATIO, BOOST_LOW_GAIN_RATIO, ModeClassifier, ModelParams
 from .samples import Sample
 
@@ -105,6 +106,7 @@ class LearningContext:
     tz: str = "UTC"
     classifier: ModeClassifier = field(default_factory=ModeClassifier)
     cover: bool = False
+    efficiency: LiftEfficiency = field(default_factory=ConstantEfficiency)
     _hours: list[Hour] | None = field(default=None, init=False, repr=False)
 
     def hours(self) -> list[Hour]:
@@ -154,7 +156,7 @@ class SlowFit:
             report.reason = f"not enough hours ({len(rows)} < {self.min_hours})"
             return params, report
 
-        fit = self._least_squares(params, rows)
+        fit = self._least_squares(params, rows, ctx)
         report.new = fit
         for name, value in fit.items():
             if not _within(value, _bounds_for(name)):
@@ -184,14 +186,15 @@ class SlowFit:
     def _blend(self, old: float, fitted: float) -> float:
         return (1 - self.blend) * old + self.blend * fitted
 
-    def _least_squares(self, params: ModelParams, rows: list[Hour]) -> dict[str, float]:
+    def _least_squares(self, params: ModelParams, rows: list[Hour], ctx: LearningContext) -> dict[str, float]:
         y = np.array([h.slope for h in rows])
         delta = np.array([h.w_delta for h in rows])
         cover = np.array([h.cover for h in rows], dtype=float)
+        factor = np.array([ctx.efficiency.factor(h.w_delta) for h in rows])
 
         cols, names = [], []
         for mode in FITTED_MODES:
-            p = np.array([h.w[mode] for h in rows])
+            p = np.array([h.w[mode] for h in rows]) * factor
             if int((p > 0.05).sum()) >= self.min_mode_hours:
                 cols.append(p)
                 names.append(f"gain_{mode}")
@@ -240,7 +243,10 @@ class CoolingFit:
 
         gain = params.gain
         delta = np.array([h.w_delta for h in rows])
-        heat = [sum(gain[mode] * h.w[mode] for mode in FITTED_MODES) for h in rows]
+        heat = [
+            sum(gain[mode] * h.w[mode] for mode in FITTED_MODES) * ctx.efficiency.factor(h.w_delta)
+            for h in rows
+        ]
         y = np.array([h.slope - q - params.offset for h, q in zip(rows, heat, strict=True)])
         w = 0.5 ** (np.array([(ctx.now - h.t) / 86400 for h in rows]) / self.half_life_days)
         if float((w * delta).sum() / w.sum()) < self.min_delta:

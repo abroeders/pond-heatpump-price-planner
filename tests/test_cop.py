@@ -8,6 +8,8 @@ from core.cop import (
     CopResult,
     FlowAccumulator,
     LossFit,
+    LossSelection,
+    _summarize,
     backfill_bucket_presets,
     capacity_kwh_per_k,
     combine,
@@ -15,8 +17,10 @@ from core.cop import (
     cop_pond,
     fit_loss,
     heat_loss_w_per_k,
+    loss_hours,
     model_check,
     outlet_offset,
+    select_loss,
     thermal_power_w,
 )
 from core.learning import Hour, hourly
@@ -98,6 +102,24 @@ def test_bucket_roundtrip():
     b = CopBucket(3600, 1800, 0.5, 0.2, 400 * 1800, 5 * 1800, 1800)
     assert CopBucket.from_list(b.to_list()) == b
     assert b.outdoor == 5 and b.hours == 0.5
+
+
+def test_bucket_lift_from_water_minus_outdoor_pond_preferred_over_inlet():
+    acc = FlowAccumulator(settle_s=0)
+    acc.update(0, power=500, t_in=12, t_out=14, outdoor=5)
+    acc.update(1800, pond=13)
+    acc.update(3600, power=0)
+    (b,) = acc.close_hour(3600)
+    assert b.lift_s == 3600 and b.lift == pytest.approx((7 * 1800 + 8 * 1800) / 3600)
+    assert CopBucket.from_list(b.to_list()) == b
+
+
+def test_old_bucket_lift_falls_back_to_pond_minus_outdoor_and_loads_without_lift():
+    row = [3600, 1800, 0.5, 0.2, 400 * 1800, 5 * 1800, 1800, 0, 0, 14 * 1800, 1800, 0, 0, 0]
+    b = CopBucket.from_list(row)
+    assert b.lift_s == 0 and b.lift == pytest.approx(9.0)
+    assert CopBucket.from_list(row[:5] + [0, 0] + row[7:]).lift is None  # outdoor unknown
+    assert CopBucket.from_list(row[:7]).lift is None
 
 
 def test_old_bucket_list_loads_without_sums():
@@ -189,7 +211,7 @@ def test_flow_method_recovers_cop_over_two_weeks_but_not_per_day():
     now = 14 * 86400
     res = cop_flow(buckets, 3.0, now, window_days=14)
     assert res.cop == pytest.approx(5.0, rel=0.05)
-    assert res.by_outdoor["5-10"] == pytest.approx(5.0, rel=0.05)
+    assert res.by_lift["5-10"] == pytest.approx(5.0, rel=0.05)
     daily = [cop_flow(buckets, 3.0, (d + 1) * 86400, window_days=1, min_hours=1).cop for d in range(14)]
     assert max(abs(c / 5.0 - 1) for c in daily) > 0.3  # why there is no daily COP
     assert cop_flow(buckets, None, now) is None
@@ -218,6 +240,8 @@ def test_reference_pond_method(reference):
     capacity = capacity_kwh_per_k(21)
     loss = fit_loss(hours, capacity, now, days=40)
     assert loss is not None and 0.1 < loss.b_kw_per_k < 0.4
+    assert loss.fitted_at == now and loss.capacity == capacity
+    assert loss_hours(hours, now, days=40) == loss.hours
     res = cop_pond(hours, loss, capacity, now, window_days=40)
     assert res.cop == pytest.approx(5.5, abs=0.3)
     assert 1.3 < res.by_power["low"] / res.by_power["high"] < 1.7
@@ -240,13 +264,13 @@ def test_model_check():
 
 
 def test_combine_methods():
-    flow = CopResult(5.4, 400, by_outdoor={"<5": 5.0, "5-10": None}, by_power={"low": 7.0, "high": 4.6})
-    pond = CopResult(5.6, 700, by_outdoor={"<5": None, "5-10": 5.4}, by_power={"low": 6.8, "high": 5.0})
+    flow = CopResult(5.4, 400, by_lift={"<5": 5.0, "5-10": None}, by_power={"low": 7.0, "high": 4.6})
+    pond = CopResult(5.6, 700, by_lift={"<5": None, "5-10": 5.4}, by_power={"low": 6.8, "high": 5.0})
     assert combine("flow", flow, pond) is flow
     assert combine("pond", flow, pond) is pond
     avg = combine("average", flow, pond)
     assert avg.cop == pytest.approx(5.5)
-    assert avg.by_outdoor == {"<5": 5.0, "5-10": 5.4}  # the method with a value fills the gap
+    assert avg.by_lift == {"<5": 5.0, "5-10": 5.4}  # the method with a value fills the gap
     assert avg.by_power["low"] == pytest.approx(6.9) and avg.by_power["high"] == pytest.approx(4.8)
     assert combine("average", None, pond) is pond
     assert combine("average", None, None) is None
@@ -331,3 +355,60 @@ def test_backfill_fills_capacity_s_from_the_preset_of_the_samples_once():
     assert buckets[0].capacity_s == pytest.approx(1800 * 3 / 4)
     assert buckets[1].capacity_s == 0 and buckets[2].capacity_s == 0 and buckets[3].capacity_s == 0
     assert backfill_bucket_presets(buckets, quarters, "quick") == 0  # a bucket that has a value keeps it
+
+
+def test_cells_keep_bin_level_hours_and_lift():
+    rows = [
+        (30.0, 10.0, 15.0, "<5", "low", 2.0),
+        (30.0, 10.0, 15.0, "<5", "low", 4.0),
+        (20.0, 10.0, 6.0, "<5", "high", 3.0),
+        (40.0, 10.0, 20.0, "5-10", "low", None),
+    ]
+    r = _summarize(rows, 1.0)
+    assert r.by_cell[("<5", "low")] == pytest.approx(3.0)
+    assert r.hours_by_cell[("<5", "low")] == 30.0
+    assert r.lift_by_cell[("<5", "low")] == pytest.approx(3.0)
+    assert r.by_cell[("<5", "high")] is None  # under MIN_CELL_HOURS
+    assert r.raw_by_cell[("<5", "high")] == pytest.approx(2.0)  # the COP of any cell with electricity
+    assert r.by_cell[("5-10", "low")] == pytest.approx(4.0) and r.lift_by_cell[("5-10", "low")] is None
+    assert r.by_lift["<5"] is not None  # existing keys unchanged
+
+
+def test_combine_keeps_cells_of_both():
+    a = _summarize([(30.0, 10.0, 15.0, "<5", "low", 2.0)], 1.0)
+    b = _summarize([(40.0, 10.0, 20.0, "<5", "low", 4.0)], 1.0)
+    c = combine("average", a, b)
+    assert c.by_cell[("<5", "low")] == pytest.approx(3.5)
+    assert c.hours_by_cell[("<5", "low")] == 20.0
+    assert c.lift_by_cell[("<5", "low")] == pytest.approx(3.0)
+    assert c.raw_by_cell[("<5", "low")] == pytest.approx(3.5)
+
+
+def test_loss_fit_roundtrip_and_malformed_data():
+    fit = LossFit(0.6, 0.2, 100, 1000.0, 24.4)
+    assert LossFit.from_dict(fit.to_dict()) == fit
+    assert LossFit.from_dict({"a_kw": 0.6, "b_kw_per_k": 0.2, "hours": 100}) == LossFit(0.6, 0.2, 100)
+    assert LossFit.from_dict(None) is None
+    assert LossFit.from_dict([1, 2, 3]) is None
+    assert LossFit.from_dict({"b_kw_per_k": 0.2, "hours": 100}) is None
+    assert LossFit.from_dict({"a_kw": "x", "b_kw_per_k": 0.2, "hours": 100}) is None
+
+
+def test_select_loss_prefers_fresh_then_stored_then_none():
+    fresh = LossFit(0.5, 0.2, 60, 2000.0, 24.4)
+    stored = LossFit(0.6, 0.3, 90, 1000.0, 24.4)
+    assert select_loss(fresh, stored, 24.4, 60) == LossSelection(fresh, "fresh", 60, 48)
+    sel = select_loss(None, stored, 24.4, 10)
+    assert sel.source == "stored" and sel.fit == stored
+    sel = select_loss(None, None, 24.4, 10, hours_needed=40)
+    assert sel.source == "none" and sel.fit is None and sel.hours == 10 and sel.hours_needed == 40
+
+
+def test_stored_loss_is_rescaled_to_the_current_capacity():
+    stored = LossFit(0.6, 0.3, 90, 1000.0, 20.0)
+    fit = select_loss(None, stored, 30.0, 10).fit
+    assert fit.a_kw == pytest.approx(0.9) and fit.b_kw_per_k == pytest.approx(0.45)
+    assert fit.capacity == 30.0 and fit.hours == 90 and fit.fitted_at == 1000.0
+    assert select_loss(None, stored, 20.0, 10).fit == stored
+    no_capacity = LossFit(0.6, 0.3, 90, 1000.0, None)
+    assert select_loss(None, no_capacity, 30.0, 10).fit == no_capacity

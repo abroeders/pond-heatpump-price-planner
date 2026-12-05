@@ -14,12 +14,13 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .efficiency import MIN_CELL_HOURS
 from .learning import Hour
 from .model import ModelParams
 from .samples import Sample
 
 WATER_KWH_PER_M3_K = 1.163
-OUTDOOR_BINS: tuple[tuple[str, float, float], ...] = (
+LIFT_BINS: tuple[tuple[str, float, float], ...] = (
     ("<5", -100.0, 5.0),
     ("5-10", 5.0, 10.0),
     ("10-15", 10.0, 15.0),
@@ -41,9 +42,11 @@ def heat_loss_w_per_k(params: ModelParams, cover: bool, capacity: float | None) 
     return params.k(cover) * capacity * 1000 if capacity else None
 
 
-def thermal_power_w(params: ModelParams, mode: str, capacity: float | None) -> float | None:
+def thermal_power_w(
+    params: ModelParams, mode: str, capacity: float | None, lift: float | None = None
+) -> float | None:
     """Heat delivered to the pond in the given mode, from the thermal model (0 when off)."""
-    return params.rate(mode) * capacity * 1000 if capacity else None
+    return params.rate(mode, lift) * capacity * 1000 if capacity else None
 
 
 @dataclass
@@ -66,6 +69,8 @@ class CopBucket:
     cal_s: float = 0.0
     cal_ks: float = 0.0  # ∫ (pond − outlet) dt
     capacity_s: float = 0.0  # counted time on the capacity preset; 0 for buckets of older versions
+    lift_ks: float = 0.0  # ∫ (pond, else inlet − outdoor) dt over counted time with a known outdoor (K·s)
+    lift_s: float = 0.0  # 0 for buckets of older versions: see `lift`
     has_sums: float = 1.0  # 0 for buckets of older versions: only heat_per_flow_kwh is known
 
     @property
@@ -80,16 +85,25 @@ class CopBucket:
     def outdoor(self) -> float | None:
         return self.outdoor_ks / self.outdoor_s if self.outdoor_s else None
 
+    @property
+    def lift(self) -> float | None:
+        """Mean water − outdoor temperature over counted time; old buckets derive it from pond and outdoor."""
+        if self.lift_s:
+            return self.lift_ks / self.lift_s
+        if self.pond_s and self.outdoor_s:
+            return self.pond_ks / self.pond_s - self.outdoor_ks / self.outdoor_s
+        return None
+
     def to_list(self) -> list:
         return [self.t, self.seconds, self.heat_per_flow_kwh, self.elec_kwh, self.power_ws, self.outdoor_ks,
                 self.outdoor_s, self.out_ks, self.in_ks, self.pond_ks, self.pond_s, self.cal_s,
-                self.cal_ks, self.capacity_s]  # fmt: skip
+                self.cal_ks, self.capacity_s, self.lift_ks, self.lift_s]  # fmt: skip
 
     @classmethod
     def from_list(cls, row: Sequence[float]) -> CopBucket:
         if len(row) == 7:  # stored by a version before #32
             return cls(*row, has_sums=0.0)
-        return cls(*row)  # without capacity_s before #64: it reads 0
+        return cls(*row)  # without capacity_s before #64 and lift_ks/lift_s before #77: they read 0
 
 
 def backfill_bucket_presets(
@@ -197,6 +211,9 @@ class FlowAccumulator:
                 if self.outdoor is not None:
                     b.outdoor_ks += self.outdoor * dt
                     b.outdoor_s += dt
+                    water = self.pond if self.pond is not None else self.t_in
+                    b.lift_ks += (water - self.outdoor) * dt
+                    b.lift_s += dt
                 if self._power_kwh_fallback:
                     b.elec_kwh += self.power * dt / 3.6e6
                 else:
@@ -275,38 +292,57 @@ class FlowAccumulator:
 class CopResult:
     cop: float | None
     hours: float
-    by_outdoor: dict[str, float | None] = field(default_factory=dict)
+    by_lift: dict[str, float | None] = field(default_factory=dict)
     by_power: dict[str, float | None] = field(default_factory=dict)
-    hours_by_outdoor: dict[str, float] = field(default_factory=dict)
+    hours_by_lift: dict[str, float] = field(default_factory=dict)
     hours_by_power: dict[str, float] = field(default_factory=dict)
+    # per (lift bin, power level): COP (None under MIN_CELL_HOURS, the input of the fit), hours, the COP of
+    # every cell with electricity, and the hour-weighted mean lift
+    by_cell: dict[tuple[str, str], float | None] = field(default_factory=dict)
+    hours_by_cell: dict[tuple[str, str], float] = field(default_factory=dict)
+    raw_by_cell: dict[tuple[str, str], float | None] = field(default_factory=dict)
+    lift_by_cell: dict[tuple[str, str], float | None] = field(default_factory=dict)
 
 
 def _ratio(heat: float, elec: float, hours: float, min_hours: float) -> float | None:
     return heat / elec if elec > 0 and hours >= min_hours else None
 
 
-def _bin_of(outdoor: float | None) -> str | None:
-    if outdoor is None:
+def _bin_of(lift: float | None) -> str | None:
+    if lift is None:
         return None
-    return next((name for name, lo, hi in OUTDOOR_BINS if lo <= outdoor < hi), None)
+    return next((name for name, lo, hi in LIFT_BINS if lo <= lift < hi), None)
 
 
-def _summarize(rows: Sequence[tuple[float, float, float, str | None, str]], min_total: float) -> CopResult:
-    """rows: (heat kWh, electricity kWh, hours, outdoor bin, power level)."""
+def _summarize(
+    rows: Sequence[tuple[float, float, float, str | None, str, float | None]], min_total: float
+) -> CopResult:
+    """rows: (heat kWh, electricity kWh, hours, lift bin, power level, lift)."""
     heat = sum(r[0] for r in rows)
     elec = sum(r[1] for r in rows)
     hours = sum(r[2] for r in rows)
     result = CopResult(_ratio(heat, elec, hours, min_total), hours)
-    for name, *_ in OUTDOOR_BINS:
+    for name, *_ in LIFT_BINS:
         sel = [r for r in rows if r[3] == name]
         h = sum(r[2] for r in sel)
-        result.hours_by_outdoor[name] = h
-        result.by_outdoor[name] = _ratio(sum(r[0] for r in sel), sum(r[1] for r in sel), h, MIN_BIN_HOURS)
+        result.hours_by_lift[name] = h
+        result.by_lift[name] = _ratio(sum(r[0] for r in sel), sum(r[1] for r in sel), h, MIN_BIN_HOURS)
     for level in POWER_LEVELS:
         sel = [r for r in rows if r[4] == level]
         h = sum(r[2] for r in sel)
         result.hours_by_power[level] = h
         result.by_power[level] = _ratio(sum(r[0] for r in sel), sum(r[1] for r in sel), h, MIN_BIN_HOURS)
+    for name, *_ in LIFT_BINS:
+        for level in POWER_LEVELS:
+            sel = [r for r in rows if r[3] == name and r[4] == level]
+            h = sum(r[2] for r in sel)
+            known = [(r[5], r[2]) for r in sel if r[5] is not None]
+            weight = sum(w for _, w in known)
+            cell = (name, level)
+            result.hours_by_cell[cell] = h
+            result.by_cell[cell] = _ratio(sum(r[0] for r in sel), sum(r[1] for r in sel), h, MIN_CELL_HOURS)
+            result.raw_by_cell[cell] = _ratio(sum(r[0] for r in sel), sum(r[1] for r in sel), h, 0.0)
+            result.lift_by_cell[cell] = sum(t * w for t, w in known) / weight if weight else None
     return result
 
 
@@ -382,11 +418,16 @@ def cop_flow(
                 heat * flow_m3h,
                 b.elec_kwh,
                 b.hours,
-                _bin_of(b.outdoor),
+                _bin_of(b.lift),
                 _bucket_level(b, high_w),
+                b.lift,
             )
         )
     return _summarize(rows, min_hours)
+
+
+LOSS_DAYS = 21  # window of the loss fit
+LOSS_MIN_HOURS = 48  # usable off-hours needed for a loss fit
 
 
 @dataclass
@@ -394,20 +435,62 @@ class LossFit:
     a_kw: float  # constant loss
     b_kw_per_k: float  # loss per kelvin pond-outdoor difference
     hours: int
+    fitted_at: float | None = None  # epoch seconds of the fit
+    capacity: float | None = None  # kWh/K the fit was made with
 
     def loss_kw(self, delta: float) -> float:
         return self.a_kw + self.b_kw_per_k * delta
 
+    def to_dict(self) -> dict[str, float | int | None]:
+        return {
+            "a_kw": self.a_kw,
+            "b_kw_per_k": self.b_kw_per_k,
+            "hours": self.hours,
+            "fitted_at": self.fitted_at,
+            "capacity": self.capacity,
+        }
+
+    @classmethod
+    def from_dict(cls, data: object) -> LossFit | None:
+        """The stored fit, or None for missing or malformed data."""
+        if not isinstance(data, dict):
+            return None
+        try:
+            fitted_at, capacity = data.get("fitted_at"), data.get("capacity")
+            return cls(
+                float(data["a_kw"]),
+                float(data["b_kw_per_k"]),
+                int(data["hours"]),
+                None if fitted_at is None else float(fitted_at),
+                None if capacity is None else float(capacity),
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
+
+
+def _off_hours(hours: Sequence[Hour], now: float, days: float) -> list[Hour]:
+    """Hours usable for the loss fit: heat pump off during the whole slope window."""
+    start = now - days * 86400
+    return [h for h in hours if h.slope is not None and start <= h.t < now and not any(h.w.values())]
+
+
+def loss_hours(hours: Sequence[Hour], now: float, days: float = LOSS_DAYS) -> int:
+    """Number of usable off-hours in the window of the loss fit."""
+    return len(_off_hours(hours, now, days))
+
 
 def fit_loss(
-    hours: Sequence[Hour], capacity: float, now: float, days: float = 21, min_hours: int = 48
+    hours: Sequence[Hour],
+    capacity: float,
+    now: float,
+    days: float = LOSS_DAYS,
+    min_hours: int = LOSS_MIN_HOURS,
 ) -> LossFit | None:
     """Fit −capacity · dT/dt = a + b · (pond − outdoor) on hours with the heat pump off.
 
     Off means: off during the whole slope window of the hour.
     """
-    start = now - days * 86400
-    rows = [h for h in hours if h.slope is not None and start <= h.t < now and not any(h.w.values())]
+    rows = _off_hours(hours, now, days)
     if len(rows) < min_hours:
         return None
     y = -capacity * np.array([h.slope for h in rows])
@@ -415,7 +498,38 @@ def fit_loss(
     (a, b), *_ = np.linalg.lstsq(x, y, rcond=None)
     if b <= 0:
         return None
-    return LossFit(float(a), float(b), len(rows))
+    return LossFit(float(a), float(b), len(rows), now, capacity)
+
+
+@dataclass
+class LossSelection:
+    """The loss fit in use and where it comes from."""
+
+    fit: LossFit | None
+    source: str  # "fresh", "stored" or "none"
+    hours: int  # usable off-hours in the window now
+    hours_needed: int = LOSS_MIN_HOURS
+
+
+def select_loss(
+    fresh: LossFit | None,
+    stored: LossFit | None,
+    capacity: float | None,
+    hours: int,
+    hours_needed: int = LOSS_MIN_HOURS,
+) -> LossSelection:
+    """A fresh fit, else the stored one (rescaled to the current capacity), else none."""
+    if fresh is not None:
+        return LossSelection(fresh, "fresh", hours, hours_needed)
+    if stored is None:
+        return LossSelection(None, "none", hours, hours_needed)
+    fit = stored
+    if capacity and stored.capacity and capacity != stored.capacity:
+        scale = capacity / stored.capacity
+        fit = LossFit(
+            stored.a_kw * scale, stored.b_kw_per_k * scale, stored.hours, stored.fitted_at, capacity
+        )
+    return LossSelection(fit, "stored", hours, hours_needed)
 
 
 def cop_pond(
@@ -439,7 +553,7 @@ def cop_pond(
             continue
         heat = capacity * h.slope + loss.loss_kw(h.w_delta)
         level = max(h.w, key=h.w.__getitem__)  # the mode with the largest share of the electricity
-        rows.append((heat, elec, 1.0, _bin_of(h.outdoor), level))
+        rows.append((heat, elec, 1.0, _bin_of(h.w_delta), level, h.w_delta))
     return _summarize(rows, min_hours)
 
 
@@ -468,12 +582,17 @@ def combine(method: str, flow: CopResult | None, pond: CopResult | None) -> CopR
     if len(results) == 1:
         return results[0]
     out = CopResult(_mean([r.cop for r in results]), max(r.hours for r in results))
-    for name in results[0].by_outdoor:
-        out.by_outdoor[name] = _mean([r.by_outdoor.get(name) for r in results])
-        out.hours_by_outdoor[name] = max(r.hours_by_outdoor.get(name, 0.0) for r in results)
+    for name in results[0].by_lift:
+        out.by_lift[name] = _mean([r.by_lift.get(name) for r in results])
+        out.hours_by_lift[name] = max(r.hours_by_lift.get(name, 0.0) for r in results)
     for level in results[0].by_power:
         out.by_power[level] = _mean([r.by_power.get(level) for r in results])
         out.hours_by_power[level] = max(r.hours_by_power.get(level, 0.0) for r in results)
+    for cell in results[0].by_cell:
+        out.by_cell[cell] = _mean([r.by_cell.get(cell) for r in results])
+        out.hours_by_cell[cell] = max(r.hours_by_cell.get(cell, 0.0) for r in results)
+        out.raw_by_cell[cell] = _mean([r.raw_by_cell.get(cell) for r in results])
+        out.lift_by_cell[cell] = _mean([r.lift_by_cell.get(cell) for r in results])
     return out
 
 

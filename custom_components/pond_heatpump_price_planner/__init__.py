@@ -1,4 +1,4 @@
-"""Pond Heat Pump Price Planner: plans a pond heat pump on quarter-hour electricity prices."""
+"""Pond/Pool Heat Pump Price Planner: plans a pond heat pump on quarter-hour electricity prices."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .const import CARD_FILE, CARD_URL, DOMAIN, OPT_LANGUAGE
+from .const import CARD_FILE, CARD_URL, DOMAIN, OPT_LANGUAGE, OPT_WATER_TYPE, WaterType
 from .coordinator import PlannerCoordinator
 from .language import PlannerTexts
 
@@ -62,7 +62,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlannerConfigEntry) -> b
     except Exception:
         await coordinator.async_stop()  # no timers or listeners may outlive a failed setup
         raise
-    coordinator.texts = await PlannerTexts.async_load(hass, coordinator.options[OPT_LANGUAGE])
+    coordinator.texts = await PlannerTexts.async_load(
+        hass, coordinator.options[OPT_LANGUAGE], coordinator.options[OPT_WATER_TYPE]
+    )
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
@@ -91,7 +93,10 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Version 1 entries (the empty scaffold of v0.0.x) have no links: they must be added again."""
+    """Version 1 entries (the empty scaffold of v0.0.x) have no links: they must be added again.
+
+    Minor version 2 added the water type; existing installations are ponds.
+    """
     if entry.version == 1:
         _LOGGER.error(
             "The entry '%s' was created by a development version without links to entities. "
@@ -99,6 +104,10 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry.title,
         )
         return False
+    if entry.version == 2 and entry.minor_version < 2:
+        hass.config_entries.async_update_entry(
+            entry, options={OPT_WATER_TYPE: WaterType.POND.value, **entry.options}, minor_version=2
+        )
     return True
 
 

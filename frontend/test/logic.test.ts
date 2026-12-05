@@ -11,7 +11,7 @@ import { buildViewModel } from "../src/viewmodel";
 import { DEVICE, fakeHass } from "./fixtures";
 import { clockText, fixed, numberText, power, temperature, time, withUnit } from "../src/format";
 
-const config = { type: "custom:pond-heatpump-planner-card", device_id: DEVICE, heat_pump: { pump_speed: "sensor.pump_speed", pump_power: "sensor.pump_power", fan: "binary_sensor.fan", flow: "binary_sensor.flow", pump_fault: "binary_sensor.pump_fault" } };
+const config = { type: "custom:pond-heatpump-planner-card", device_id: DEVICE, heat_pump: { pump_speed: "sensor.pump_speed", pump_power: "sensor.pump_power", fan: "binary_sensor.fan", flow: "binary_sensor.flow", pump_fault: "binary_sensor.pump_fault", air_in: "sensor.air_in" } };
 
 const NOW = Date.parse("2026-11-17T10:05:00Z"); // inside the fixture plan
 
@@ -87,7 +87,7 @@ describe("view model", () => {
     expect(vm.plan?.quarters[2].surplus).toBe(0.4);
     expect(vm.figures).toMatchObject({ cost: "€ 2.31", expensive: "6 %", cop: "5.4", copMethod: "average", heatLoss: "295 W/K" });
     expect(vm.switches?.control).toEqual({ entity: "switch.pond_control", on: true });
-    expect(vm.model?.copByOutdoor).toEqual([["<5", "4.9"], ["5-10", "5.4"], ["10-15", null]]);
+    expect(vm.model?.efficiency).toBe("−2.1 %/K ΔT");
   });
 
   it("formats the cost with the planner's Dutch language", () => {
@@ -97,7 +97,8 @@ describe("view model", () => {
   });
 
   it("uses the planner's links as defaults and the card config first", () => {
-    const vm = buildViewModel(fakeHass(), { ...config, heat_pump: { ...config.heat_pump, water_in: "sensor.water_out" } });
+    const { air_in, ...heatPump } = config.heat_pump;
+    const vm = buildViewModel(fakeHass(), { ...config, heat_pump: { ...heatPump, water_in: "sensor.water_out" } });
     expect(vm.illustration?.waterIn).toBe("16.0 °C");
     expect(vm.illustration?.airIn).toBeNull(); // not linked, not configured: left out
   });
@@ -158,14 +159,50 @@ describe("view model", () => {
     expect(vm.illustration).toMatchObject({ fan: true, compressor: true });
     expect(vm.model!.heatingBoostLow).toBe("0.250 K/h");
     expect(buildViewModel(fakeHass(), config).model!.heatingBoostLow).toBeNull();
-    expect(vm.model!.copByPower).toEqual([
-      { mode: "low", cop: "5.5", hours: "12.0 h" },
-      { mode: "high", cop: "4.2", hours: "3.5 h" },
-      { mode: "boost_low", cop: "3.8", hours: "1.0 h" },
+    expect(vm.model!.copTable!.rows.map((r) => [r.mode, r.cop, r.hours])).toEqual([
+      ["low", "5.5", "12.0"],
+      ["high", "4.2", "3.5"],
+      ["boost_low", "3.8", "1.0"],
     ]);
-    expect(buildViewModel(fakeHass(), config).model!.copByPower).toEqual([]);
     const t = localizer("nl");
     expect(t("boost_low")).toBe("Boost laag");
+  });
+
+  it("builds the COP table: full, dimmed and empty cells, totals, current ΔT", () => {
+    const table = buildViewModel(fakeHass(), config).model!.copTable!;
+    expect(table.bins).toEqual(["<5", "5-10", "10-15", ">=15"]);
+    expect(table.rows.map((r) => r.mode)).toEqual(["low", "high"]); // no boost rows without presets
+    const [low, high] = table.rows;
+    expect(low).toMatchObject({ cop: "5.6", hours: "30.0" });
+    expect(low.cells[0]).toEqual({ state: "full", cop: "6.1", hours: "20.0", lift: "3.2" });
+    expect(low.cells.map((c) => c.state)).toEqual(["full", "full", "empty", "empty"]);
+    expect(high.cells[1]).toEqual({ state: "dimmed", cop: "4.4", hours: "5.5", lift: "6.8" });
+    expect(high.cells[0]).toEqual({ state: "empty", cop: null, hours: null, lift: null });
+    expect(table.totals).toEqual([
+      { cop: "6.1", hours: "20.0" },
+      { cop: "5.2", hours: "15.5" },
+      { cop: null, hours: null },
+      { cop: null, hours: null },
+    ]);
+    expect(table.liftNow).toBe("6.3");
+    expect(buildViewModel(fakeHass(), { ...config }).model!.efficiency).toBe("−2.1 %/K ΔT");
+  });
+
+  it("has no COP table and no efficiency without the attributes", () => {
+    const hass = fakeHass({ "sensor.pond_cop": { state: "5", attributes: {}, last_updated: "x" } });
+    const vm = buildViewModel(hass, config);
+    expect(vm.model!.copTable).toBeNull();
+    expect(vm.model!.efficiency).toBeNull();
+    const nl = buildViewModel(fakeHass(), { ...config, language: "nl" } as any).model!.copTable!;
+    expect(nl.liftNow).toBe("6,3");
+  });
+
+  it("explains ΔT in English and Dutch", () => {
+    expect(localizer("en")("lift_explanation")).toContain("The smaller ΔT, the higher the COP.");
+    expect(localizer("nl")("cop_by_lift")).toBe("COP per vermogen en ΔT");
+    expect(localizer("nl")("lift_explanation")).toBe(
+      "ΔT = watertemperatuur − buitentemperatuur: hoe ver de warmtepomp de warmte omhoog moet pompen. Hoe kleiner ΔT, hoe hoger de COP.",
+    );
   });
 
   it("shows cooling with and without the cover, the estimate marker and the saving", () => {
@@ -416,6 +453,29 @@ describe("localizer", () => {
     expect(localizer("de")("pond")).toBe("pond");
     expect(localizer("en")("plan_summary", { parts: "x" })).toBe("Plan: x.");
     expect(localizer("en")("unknown_key")).toBe("unknown_key");
+  });
+
+  it("has pool texts in both languages and keeps the pond texts", () => {
+    expect(localizer("en", "pool")("pond")).toBe("pool");
+    expect(localizer("nl", "pool")("pond")).toBe("zwembad");
+    expect(localizer("nl", "pool")("history_24h")).toBe("zwembadtemperatuur, afgelopen 24 uur");
+    expect(localizer("en", "pool")("reason_no_pond_temperature")).toBe("waiting for the pool temperature");
+    expect(localizer("en", "pool")("running")).toBe("running");
+    expect(localizer("nl", "pond")("legend_measured")).toBe("vijvertemperatuur (gemeten)");
+  });
+
+  it("reads the water type from the mode sensor and falls back to a pond", () => {
+    const config = { type: "custom:pond-heatpump-planner-card", device_id: DEVICE };
+    const withType = (water_type?: unknown) => {
+      const hass = fakeHass();
+      if (water_type !== undefined) hass.states["sensor.pond_mode"].attributes.water_type = water_type;
+      return buildViewModel(hass, config);
+    };
+    expect(withType("pool").waterType).toBe("pool");
+    expect(withType("pool").illustration!.waterType).toBe("pool");
+    expect(withType("pond").waterType).toBe("pond");
+    expect(withType().waterType).toBe("pond");
+    expect(withType("lake").illustration!.waterType).toBe("pond");
   });
 
   it("takes the card option, then the integration's language, then the profile language", () => {

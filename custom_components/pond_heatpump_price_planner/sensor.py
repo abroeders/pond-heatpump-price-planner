@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -19,9 +20,10 @@ from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfPower, UnitO
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import OPT_COP_INLET, OPT_LANGUAGE, SET_COP_METHOD, SET_COVER, SET_FLOW
+from .const import OPT_COP_INLET, OPT_LANGUAGE, OPT_WATER_TYPE, SET_COP_METHOD, SET_COVER, SET_FLOW
 from .coordinator import PlannerCoordinator, PlannerData
 from .core.cop import CopResult
+from .core.efficiency import LIFT_REF, MIN_CELL_HOURS, LinearEfficiency
 from .core.model import MODES, cooling_summary
 from .entity import PlannerEntity
 
@@ -32,6 +34,19 @@ MIN_CALIBRATION_HOURS = 6.0  # below this the learned outlet offset is flagged a
 
 def _ts(epoch: float | None) -> datetime | None:
     return datetime.fromtimestamp(epoch, UTC) if epoch else None
+
+
+def _loss_attrs(c: PlannerCoordinator) -> dict[str, Any]:
+    """Where the heat-loss fit of the pond method comes from, or why there is none."""
+    sel = _d(c).loss_selection
+    if sel is None:
+        return {}
+    return {
+        "loss_source": sel.source,
+        "loss_fitted_at": _ts(sel.fit.fitted_at) if sel.fit else None,
+        "loss_hours": sel.hours,
+        "loss_hours_needed": sel.hours_needed,
+    }
 
 
 def _round(value: float | None, digits: int) -> float | None:
@@ -81,12 +96,50 @@ def _cop_attrs(result: CopResult | None, c: PlannerCoordinator) -> dict[str, Any
     if result is None:
         return {}
     return {
-        "by_outdoor": {k: _round(v, 2) for k, v in result.by_outdoor.items()},
+        "by_lift": {k: _round(v, 2) for k, v in result.by_lift.items()},
         "by_power": {k: _round(v, 2) for k, v in result.by_power.items()},
         "hours": round(result.hours, 1),
-        "hours_by_outdoor": {k: round(v, 1) for k, v in result.hours_by_outdoor.items()},
+        "hours_by_lift": {k: round(v, 1) for k, v in result.hours_by_lift.items()},
         "hours_by_power": {k: round(v, 1) for k, v in result.hours_by_power.items()},
         "window_days": c.options["cop_window"],
+    }
+
+
+def _efficiency_attrs(c: PlannerCoordinator) -> dict[str, Any]:
+    """The lift (water − outdoor) dependence of the heating rate (#77) and the COP per lift bin and level."""
+    eff = c.params.efficiency
+    result = _d(c).cop
+    linear = eff if isinstance(eff, LinearEfficiency) else None
+    lift = c.lift()
+    ranged = linear is not None and math.isfinite(linear.lift_lo) and math.isfinite(linear.lift_hi)
+    cells: dict[str, dict[str, dict[str, Any]]] = {}
+    if result is not None:
+        for (name, level), hours in result.hours_by_cell.items():
+            if hours > 0:
+                cells.setdefault(name, {})[level] = {
+                    "cop": _round(result.by_cell.get((name, level)), 2),
+                    "raw_cop": _round(result.raw_by_cell.get((name, level)), 2),
+                    "enough": hours >= MIN_CELL_HOURS,
+                    "hours": round(hours, 1),
+                    "lift": _round(result.lift_by_cell.get((name, level)), 1),
+                }
+    return {
+        "lift_slope": round(-linear.beta * 100, 2) if linear else None,
+        "lift_now": _round(lift, 1),
+        "lift_factor": round(eff.factor(lift), 3) if lift is not None else None,
+        "lift_reference": LIFT_REF,
+        "lift_range": [round(linear.lift_lo, 1), round(linear.lift_hi, 1)] if linear and ranged else None,
+        "lift_fit_hours": round(linear.hours, 1) if linear else None,
+        "lift_cells": cells,
+    }
+
+
+def _rate_attrs(c: PlannerCoordinator, mode: str) -> dict[str, Any]:
+    lift = c.lift()
+    return {
+        "gain": c.params.gain[mode],
+        "power_kw": c.params.power[mode],
+        "rate_now": _round(c.params.rate(mode, lift), 4) if lift is not None else None,
     }
 
 
@@ -152,6 +205,7 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
             "price_status": _d(c).price_status,
             "price_status_text": c.texts.attribute_text("mode", "price_status", _d(c).price_status),
             "language": c.options[OPT_LANGUAGE],
+            "water_type": c.options[OPT_WATER_TYPE],
             "horizon_end": _ts(_d(c).plan.start + len(_d(c).plan.modes) * 900) if _d(c).plan else None,
             "plan": _plan_list(c),
             "pond_history": _pond_history(c),
@@ -199,7 +253,11 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
         state_class=None,
         suggested_display_precision=1,
         value_fn=lambda c: _round(_d(c).cop.cop, 2) if _d(c).cop else None,
-        attrs_fn=lambda c: {**_cop_attrs(_d(c).cop, c), "method": c.settings[SET_COP_METHOD]},
+        attrs_fn=lambda c: {
+            **_cop_attrs(_d(c).cop, c),
+            "method": c.settings[SET_COP_METHOD],
+            **_efficiency_attrs(c),
+        },
     ),
     PlannerSensorDescription(
         key="cop_flow",
@@ -215,6 +273,7 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
             **_cop_attrs(_d(c).cop_pond, c),
             "loss_a_w": _round(_d(c).loss.a_kw * 1000, 0) if _d(c).loss else None,
             "loss_b_w_per_k": _round(_d(c).loss.b_kw_per_k * 1000, 0) if _d(c).loss else None,
+            **_loss_attrs(c),
         },
     ),
     PlannerSensorDescription(
@@ -250,32 +309,32 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         native_unit_of_measurement="K/h",
         suggested_display_precision=3,
-        value_fn=lambda c: _round(c.params.rate("low"), 4),
-        attrs_fn=lambda c: {"gain": c.params.gain["low"], "power_kw": c.params.power["low"]},
+        value_fn=lambda c: _round(c.params.rate("low", LIFT_REF), 4),
+        attrs_fn=lambda c: _rate_attrs(c, "low"),
     ),
     PlannerSensorDescription(
         key="heating_rate_high",
         entity_category=EntityCategory.DIAGNOSTIC,
         native_unit_of_measurement="K/h",
         suggested_display_precision=3,
-        value_fn=lambda c: _round(c.params.rate("high"), 4),
-        attrs_fn=lambda c: {"gain": c.params.gain["high"], "power_kw": c.params.power["high"]},
+        value_fn=lambda c: _round(c.params.rate("high", LIFT_REF), 4),
+        attrs_fn=lambda c: _rate_attrs(c, "high"),
     ),
     PlannerSensorDescription(
         key="heating_rate_boost",
         entity_category=EntityCategory.DIAGNOSTIC,
         native_unit_of_measurement="K/h",
         suggested_display_precision=3,
-        value_fn=lambda c: _round(c.params.rate("boost"), 4),
-        attrs_fn=lambda c: {"gain": c.params.gain["boost"], "power_kw": c.params.power["boost"]},
+        value_fn=lambda c: _round(c.params.rate("boost", LIFT_REF), 4),
+        attrs_fn=lambda c: _rate_attrs(c, "boost"),
     ),
     PlannerSensorDescription(
         key="heating_rate_boost_low",
         entity_category=EntityCategory.DIAGNOSTIC,
         native_unit_of_measurement="K/h",
         suggested_display_precision=3,
-        value_fn=lambda c: _round(c.params.rate("boost_low"), 4),
-        attrs_fn=lambda c: {"gain": c.params.gain["boost_low"], "power_kw": c.params.power["boost_low"]},
+        value_fn=lambda c: _round(c.params.rate("boost_low", LIFT_REF), 4),
+        attrs_fn=lambda c: _rate_attrs(c, "boost_low"),
     ),
     PlannerSensorDescription(
         key="prediction_error",
@@ -327,8 +386,11 @@ class PlannerSensor(PlannerEntity, SensorEntity):
             "plan",
             "pond_history",
             "reports",
-            "hours_by_outdoor",
+            "hours_by_lift",
             "hours_by_power",
+            "lift_cells",
+            "lift_now",
+            "lift_factor",
             "reason_text",
             "apply_result_text",
             "price_status_text",

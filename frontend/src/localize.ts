@@ -56,8 +56,13 @@ const EN: Record<string, string> = {
   heating_boost: "heating rate boost",
   prediction_error: "prediction error",
   learned: "learned",
-  cop_by_outdoor: "COP by outdoor temperature",
-  cop_by_power: "COP by power state",
+  efficiency: "Efficiency",
+  cop_by_lift: "COP by power state and ΔT",
+  cop_total: "total",
+  hour_unit: "h",
+  lift_explanation: "ΔT = water temperature − outdoor temperature: how far the heat pump has to lift the heat. The smaller ΔT, the higher the COP.",
+  cop_cell_tip: "{hours} {unit} · mean ΔT {lift} K",
+  cop_too_few: "too few hours for the fit",
   plan: "Plan",
   price: "price",
   now: "now",
@@ -145,8 +150,13 @@ const NL: Record<string, string> = {
   heating_boost: "opwarmsnelheid boost",
   prediction_error: "voorspelfout",
   learned: "geleerd",
-  cop_by_outdoor: "COP per buitentemperatuur",
-  cop_by_power: "COP per vermogen",
+  efficiency: "Rendement",
+  cop_by_lift: "COP per vermogen en ΔT",
+  cop_total: "totaal",
+  hour_unit: "u",
+  lift_explanation: "ΔT = watertemperatuur − buitentemperatuur: hoe ver de warmtepomp de warmte omhoog moet pompen. Hoe kleiner ΔT, hoe hoger de COP.",
+  cop_cell_tip: "{hours} {unit} · gemiddelde ΔT {lift} K",
+  cop_too_few: "te weinig uren voor de fit",
   plan: "Plan",
   price: "prijs",
   now: "nu",
@@ -180,18 +190,45 @@ const NL: Record<string, string> = {
   language_nl: "Nederlands",
 };
 
+// Texts of a pool; every other text is the same for both water types.
+const EN_POOL: Record<string, string> = {
+  pond: "pool",
+  legend_pond: "pool temperature (predicted)",
+  legend_measured: "pool temperature (measured)",
+  history_24h: "pool temperature, last 24 hours",
+  reason_no_pond_temperature: "waiting for the pool temperature",
+};
+
+const NL_POOL: Record<string, string> = {
+  pond: "zwembad",
+  legend_pond: "zwembadtemperatuur (voorspeld)",
+  legend_measured: "zwembadtemperatuur (gemeten)",
+  history_24h: "zwembadtemperatuur, afgelopen 24 uur",
+  reason_no_pond_temperature: "wacht op de zwembadtemperatuur",
+};
+
+export type WaterType = "pond" | "pool";
+
+/** Anything but "pool" (including a missing attribute of an older integration) is a pond. */
+export function waterTypeOf(value: unknown): WaterType {
+  return value === "pool" ? "pool" : "pond";
+}
+
 export type Localizer = (key: string, args?: Record<string, string | number>) => string;
 
-export function localizer(language: string | undefined): Localizer {
-  const table = (language ?? "en").toLowerCase().startsWith("nl") ? NL : EN;
+export function localizer(language: string | undefined, waterType: WaterType = "pond"): Localizer {
+  const nl = (language ?? "en").toLowerCase().startsWith("nl");
+  const table = nl ? NL : EN;
+  const pool = waterType === "pool" ? (nl ? NL_POOL : EN_POOL) : {};
   return (key, args) => {
-    let text = table[key] ?? EN[key] ?? key;
+    let text = pool[key] ?? table[key] ?? EN[key] ?? key;
     for (const [k, v] of Object.entries(args ?? {})) text = text.replace(`{${k}}`, String(v));
     return text;
   };
 }
 
 export const LANGUAGES = { en: EN, nl: NL };
+export const POOL_TEXTS = { en: EN_POOL, nl: NL_POOL };
 
 const FIXED = ["en", "nl"];
 

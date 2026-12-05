@@ -7,6 +7,30 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-12-05
+
+### Added
+
+- Water type: choose between a pond and a swimming pool in the first setup step, and change it later in the
+  options. Dialogs, entity names, state texts, icons and the card (pool illustration) follow the choice;
+  entity IDs, the learned model and the planning stay the same. Existing installations become a pond (#75).
+- Card: animated koi in the pond and a swim ring in the pool (#75).
+- Pond-method COP: the last valid heat-loss fit is stored and used when too few off-hours are available for a
+  new fit, for example during long frost periods. New attributes `loss_source` (`fresh` / `stored` / `none`),
+  `loss_fitted_at`, `loss_hours` and `loss_hours_needed` show where the value comes from (#63).
+- Installation docs: the Marketplace catalog, adding by link and the HACS routes (#76).
+
+### Changed
+
+- The integration is now called *Pond/Pool Heat Pump Price Planner* (#74).
+- New integration icon for both ponds and pools: a thermometer in the water instead of the koi (#75).
+- The COP and the heating rate now follow the temperature lift ΔT (water minus outdoor temperature) instead of
+  the outdoor temperature alone (#73, #77). The card shows the COP as a cross table by power state and ΔT
+  with an explanation of ΔT. The attributes of the COP sensor are renamed: `by_outdoor`, `hours_by_outdoor` →
+  `by_lift`, `hours_by_lift`; `outdoor_slope`, `outdoor_factor`, `outdoor_reference`, `outdoor_range`,
+  `outdoor_fit_hours`, `outdoor_cells` → `lift_slope`, `lift_factor`, `lift_reference`, `lift_range`,
+  `lift_fit_hours`, `lift_cells`. The heating-rate sensors give the rate at ΔT = 5 K.
+
 ## [2026.12.0] - 2026-12-02
 
 ### Added
@@ -258,7 +282,8 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Home Assistant 2026.3 or later.
 
-[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.0...HEAD
+[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.1...HEAD
+[2026.12.1]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.0...v2026.12.1
 [2026.12.0]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.10...v2026.12.0
 [2026.11.10]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.9...v2026.11.10
 [2026.11.9]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.8...v2026.11.9

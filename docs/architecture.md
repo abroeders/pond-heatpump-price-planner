@@ -75,6 +75,7 @@ The integration is split in two layers:
 | Open/closed + **Strategy** | `Fitter` protocol with `SlowFit`, `CoolingFit` | a new fit (e.g. solar gain) is a new class, existing fits stay untouched |
 | **Facade** | `Learner` runs the fits in order | the rest of the integration calls one method |
 | **Facade** | `PlannerTexts` over Home Assistant's translation helper (#28) | entities ask for a name or a text by key; the translation files stay the only source of texts |
+| **Strategy** | `TranslationKeys` maps an entity key to its translation key per water type (#75) | pond and pool get their own names, texts and icons without touching entity keys, unique IDs or logic; a new water type is a new mapping |
 | Dependency inversion + **Adapter** | `seeding.seed()` depends on the `HistorySource` protocol; `RecorderHistory` adapts the recorder | the core never imports Home Assistant and is tested with a fake source |
 | **Repository** | `PlannerStore` | one place that loads and saves samples, COP buckets, parameters and settings |
 | **Observer** | `PlannerCoordinator` (DataUpdateCoordinator) with `PlannerEntity` subclasses | entities only read state; all logic lives in the coordinator and the core |
@@ -84,6 +85,7 @@ The integration is split in two layers:
 | Liskov / immutability | fits return new `ModelParams` (via `copy()`), never mutate their input | fits can be chained and compared safely |
 | Interface segregation | small protocols (`Fitter.fit`, `HistorySource.series`, `Planner.make_plan`, `AttributeParser.parse`) | implementations need only what they use |
 | **Strategy** + **Chain of responsibility** | `AttributeParser` implementations (`DictListParser`, `PlainListParser`) tried in turn by `parse_intervals` | a new price format is a new parser; the planner never sees attribute formats |
+| **Strategy** (+ **Null object**) | `LiftEfficiency` protocol, `LinearEfficiency`, `ConstantEfficiency` (#73, #77) | the dependence of the heating rate on the temperature lift ΔT is one replaceable factor in `ModelParams`; without a fit `ConstantEfficiency` leaves model, learning and plan unchanged |
 | Open/closed + **Strategy** | `Planner` protocol, `DynamicProgrammingPlanner` | another optimiser can replace it without touching callers (the tuning takes any `Planner`) |
 | **Strategy** | `SetpointStrategy` protocol, `OffsetSetpoint` | another heat pump can be controlled differently without touching the controller |
 | **Strategy** + **Null object** | `PresetStrategy` protocol, `CapacityPreset`, `NoPreset` | the preset per mode is a separate decision; without presets the controller needs no special case |
@@ -124,8 +126,9 @@ classDiagram
         +float offset
         +float start_factor
         +list fitted
+        +LiftEfficiency efficiency
         +k(cover) float
-        +rate(mode) float
+        +rate(mode, t_out) float
         +step(temp, mode, t_out, starting, cover) float
         +copy() ModelParams
         +to_dict() dict
@@ -155,8 +158,25 @@ classDiagram
         +str tz
         +ModeClassifier classifier
         +bool cover
+        +LiftEfficiency efficiency
         +hours() list~Hour~
         +window(days) list~Hour~
+    }
+    class LiftEfficiency {
+        <<interface>>
+        +factor(lift) float
+    }
+    class ConstantEfficiency {
+        +factor(lift) float
+    }
+    class LinearEfficiency {
+        +float beta
+        +float lift_ref
+        +float lift_lo
+        +float lift_hi
+        +float hours
+        +str source
+        +factor(lift) float
     }
     class Fitter {
         <<interface>>
@@ -203,10 +223,12 @@ classDiagram
     class PlannerStore {
         +list~Sample~ samples
         +ModelParams params
+        +Optional~LossFit~ loss_fit
         +async_load()
         +add(sample)
         +replace_samples(samples)
         +set_params(params)
+        +set_loss_fit(fit)
         +async_save()
     }
     Fitter <|.. SlowFit
@@ -215,6 +237,10 @@ classDiagram
     Learner ..> FitReport : collects
     Fitter ..> LearningContext : reads
     Fitter ..> ModelParams : returns new
+    LiftEfficiency <|.. ConstantEfficiency
+    LiftEfficiency <|.. LinearEfficiency
+    ModelParams o-- "1" LiftEfficiency
+    LearningContext o-- "1" LiftEfficiency
     LearningContext o-- ModeClassifier
     LearningContext o-- "*" Sample
     LearningContext ..> Hour : aggregates
@@ -304,17 +330,17 @@ sequenceDiagram
     participant Ctx as LearningContext
     participant Slow as SlowFit
     participant Cool as CoolingFit
-    Timer->>Ctx: LearningContext(store.samples, now, tz, classifier, cover)
+    Timer->>Ctx: LearningContext(store.samples, now, tz, classifier, cover, efficiency)
     Timer->>L: learn(store.params, ctx)
     L->>Slow: fit(params, ctx)
-    Slow->>Ctx: window(28 d)
+    Slow->>Ctx: window(28 d), regressor w · f(w_delta)
     Ctx->>Ctx: hours() computed once (hourly aggregate)
     Slow-->>L: params′, FitReport
     L->>Cool: fit(params′, ctx)
     Cool->>Ctx: window(7 d) → night hours, same cover state
     Cool-->>L: params″, FitReport
     L-->>Timer: params″, [reports]
-    Timer->>Store: set_params(params″)
+    Timer->>Store: set_params(params″), current efficiency re-applied
 ```
 
 The timer and the wiring to the entities are added with the coordinator (#4, #5).
@@ -467,7 +493,7 @@ sequenceDiagram
 ```mermaid
 flowchart TB
     T["for t = N−1 … 0"] --> P["for previous mode p, next mode m"]
-    P --> S["T′ = step(grid, m, outdoor[t], starting = p off and m on)"]
+    P --> S["T′ = step(grid, m, outdoor[t], starting = p off and m on), rate from rates[t, m, i] = rate(m) · f(T_i − outdoor[t])"]
     S --> C["cost = energy[t, m] (+ surcharge) + start penalty + preset penalty (capacity mode ↔ low/high) + band penalty(T′) + V[t+1, m](T′)"]
     C --> M["V[t, p] = min over m; policy[t, p] = argmin"]
     M --> T
@@ -514,11 +540,13 @@ classDiagram
         +float heat_per_flow_kwh
         +float elec_kwh
         +float out_ks, in_ks, pond_ks, pond_s
+        +float lift_ks, lift_s
         +float cal_s, cal_ks
         +float capacity_s
         +float has_sums
         +power_w Optional~float~
         +outdoor Optional~float~
+        +lift Optional~float~
         +hours float
         +to_list() list
         +from_list(row)$ CopBucket
@@ -532,15 +560,29 @@ classDiagram
         +float a_kw
         +float b_kw_per_k
         +int hours
+        +Optional~float~ fitted_at
+        +Optional~float~ capacity
         +loss_kw(delta) float
+        +to_dict() dict
+        +from_dict(data)$ Optional~LossFit~
+    }
+    class LossSelection {
+        +Optional~LossFit~ fit
+        +str source  fresh, stored, none
+        +int hours
+        +int hours_needed
     }
     class CopResult {
         +Optional~float~ cop
         +float hours
-        +dict by_outdoor
+        +dict by_lift  <5, 5-10, 10-15, >=15 K
         +dict by_power  low, high, boost_low, boost
-        +dict hours_by_outdoor
+        +dict hours_by_lift
         +dict hours_by_power
+        +dict by_cell  lift bin × level, None under 12 h
+        +dict raw_by_cell  heat / electricity, any hours
+        +dict hours_by_cell
+        +dict lift_by_cell  mean ΔT of the cell
     }
     class Hour {
         <<from learning.py>>
@@ -553,6 +595,8 @@ classDiagram
     CopBucket ..> CopResult : cop_flow(inlet, offset)
     OutletOffset ..> CopResult : corrects the outlet
     Hour ..> LossFit : fit_loss
+    LossFit ..> LossSelection : select_loss(fresh, stored)
+    LossSelection o-- "0..1" LossFit
     Hour ..> CopResult : cop_pond
     LossFit ..> CopResult : cop_pond
     CopResult ..> CopResult : combine(method)
@@ -560,7 +604,8 @@ classDiagram
 ```
 
 Module functions: `capacity_kwh_per_k`, `heat_loss_w_per_k`, `thermal_power_w` (from `ModelParams`),
-`cop_flow`, `fit_loss`, `cop_pond`, `combine` (flow, pond or average), `model_check`.
+`cop_flow`, `loss_hours`, `fit_loss`, `select_loss` (fresh fit, else the stored one rescaled to the current
+capacity, else none, #63), `cop_pond`, `combine` (flow, pond or average), `model_check`.
 
 ### 5.2 Flow method: from state changes to COP
 
@@ -579,10 +624,25 @@ sequenceDiagram
     HA->>Store: keep bucket (42 days)
     HA->>Calc: outlet_offset(buckets, now, manual)
     HA->>Calc: cop_flow(buckets, flow, now, window, inlet, offset)
-    HA->>Calc: fit_loss(hours, capacity), cop_pond(hours, loss, capacity, now, window)
+    HA->>Calc: fit_loss(hours, capacity)
+    opt fresh fit accepted
+        HA->>Store: set_loss_fit(fresh)
+    end
+    HA->>Calc: select_loss(fresh, store.loss_fit, capacity, loss_hours(hours))
+    Calc-->>HA: LossSelection (fit, source, hours, hours needed)
+    HA->>Calc: cop_pond(hours, selection.fit, capacity, now, window)
     HA->>Calc: combine(method, flow result, pond result)
     Calc-->>HA: CopResult for the sensors
+    HA->>Calc: cop_flow / cop_pond over 42 days (EFFICIENCY_DAYS)
+    HA->>Calc: fit_efficiency(result, source) for each: ln COP per cell on ΔT
+    HA->>Calc: combine_efficiency(method, flow fit, pond fit)
+    Calc-->>HA: LiftEfficiency
+    HA->>HA: params.efficiency = efficiency
+    HA->>HA: replan with f(T_i − outdoor[t]) per quarter and grid temperature
 ```
+
+The efficiency is not stored: it is derived from the COP after every COP update and re-applied to every new
+`ModelParams` (after loading and after learning).
 
 ### 5.3 Counting state of the flow method
 
@@ -617,7 +677,7 @@ sequenceDiagram
     alt before the first plan, or mode unchanged
         Note over Co: nothing is published
     else mode changed
-        Co->>Co: thermal_power_w(params, mode, capacity)
+        Co->>Co: thermal_power_w(params, mode, capacity, outdoor)
         Co->>S: async_set_updated_data
     end
 ```
@@ -894,13 +954,17 @@ classDiagram
     class PlannerEntity {
         <<CoordinatorEntity>>
         +unique_id
-        +translation_key
+        +translation_key (via TranslationKeys)
         +name (only with a fixed language)
         +device_info
     }
+    class TranslationKeys {
+        +water_type: str
+        +key(key) str
+    }
     class PlannerTexts {
         +language: str | None
-        +async_load(hass, option)$ PlannerTexts
+        +async_load(hass, option, water_type)$ PlannerTexts
         +entity_name(key) str | None
         +attribute_text(key, attribute, code) str | None
     }
@@ -928,6 +992,8 @@ classDiagram
     PlannerEntity <|-- CopMethodSelect
     PlannerEntity <|-- RelearnButton
     PlannerEntity --> PlannerCoordinator : observes
+    PlannerEntity ..> TranslationKeys : translation key per water type
+    PlannerTexts o-- TranslationKeys
     PlannerEntity ..> PlannerTexts : name, *_text attributes
 ```
 
@@ -951,7 +1017,7 @@ sequenceDiagram
     alt start fails
         Init->>Co: async_stop() (no lingering timers)
     end
-    Init->>Texts: async_load(hass, language option)
+    Init->>Texts: async_load(hass, language option, water type option)
     Texts->>HA: async_get_translations(fixed language or system language, "entity")
     Init->>Co: texts
     Init->>Ent: forward setup: sensor, number, switch, select, button
@@ -1004,6 +1070,34 @@ sequenceDiagram
         Co->>Co: recalculate COP, heat loss, thermal power
     end
     Co->>N: async_set_updated_data
+```
+
+### 7.5 Config flow and options flow (#75)
+
+```mermaid
+sequenceDiagram
+    participant U as user
+    participant F as ConfigFlow
+    participant O as OptionsFlow
+    participant HA as Home Assistant
+    U->>F: user: name and water type
+    alt pond
+        F->>U: water_pond (sensors with pond texts)
+    else pool
+        F->>U: water_pool (same schema, pool texts)
+    end
+    U->>F: heat pump, temperatures, power
+    F->>F: unique id = heat pump
+    F->>U: prices, solar, COP (shared steps)
+    F->>HA: create entry (data: links, options: defaults + water_type)
+    U->>O: init: water type
+    alt pond
+        O->>U: settings_pond
+    else pool
+        O->>U: settings_pool
+    end
+    O->>HA: save options, reload entry
+    Note over HA: names and icons follow the water type, but keys, unique IDs and entity IDs stay
 ```
 
 ## 8. Lovelace card (#10)

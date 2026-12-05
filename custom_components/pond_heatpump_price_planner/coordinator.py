@@ -81,6 +81,7 @@ from .core.cop import (
     CopResult,
     FlowAccumulator,
     LossFit,
+    LossSelection,
     OutletOffset,
     backfill_bucket_presets,
     capacity_kwh_per_k,
@@ -89,11 +90,21 @@ from .core.cop import (
     cop_pond,
     fit_loss,
     heat_loss_w_per_k,
+    loss_hours,
     model_check,
     outlet_offset,
+    select_loss,
     thermal_power_w,
 )
 from .core.costs import EnergyCosts
+from .core.efficiency import (
+    EFFICIENCY_DAYS,
+    ConstantEfficiency,
+    LiftEfficiency,
+    LinearEfficiency,
+    combine_efficiency,
+    fit_efficiency,
+)
 from .core.learning import FitReport, Learner, LearningContext, hourly
 from .core.model import ModeClassifier, ModelParams
 from .core.planner import DynamicProgrammingPlanner, Plan, PlanRequest
@@ -156,7 +167,11 @@ class PlannerData:
     cop_flow: CopResult | None = None
     outlet_offset: OutletOffset | None = None
     cop_pond: CopResult | None = None
+    efficiency: LiftEfficiency = field(default_factory=ConstantEfficiency)
+    efficiency_flow: LinearEfficiency | None = None
+    efficiency_pond: LinearEfficiency | None = None
     loss: LossFit | None = None
+    loss_selection: LossSelection | None = None
     heat_loss_w_per_k: float | None = None
     thermal_power_w: float | None = None
     flow_mean_w: float | None = None
@@ -262,6 +277,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
 
     async def async_start(self) -> None:
         await self.store.async_load()
+        self.params.efficiency = self.data.efficiency
         await async_seed_store(
             self.hass,
             self.store,
@@ -406,7 +422,10 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             return
         d.measured_mode = measured
         d.thermal_power_w = thermal_power_w(
-            self.params, measured or "off", capacity_kwh_per_k(self.settings[SET_VOLUME])
+            self.params,
+            measured or "off",
+            capacity_kwh_per_k(self.settings[SET_VOLUME]),
+            self.lift(),
         )
         self.async_set_updated_data(d)
 
@@ -449,6 +468,14 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             await self.async_replan()
 
         self._replan_handle = async_call_later(self.hass, REPLAN_DEBOUNCE, _run)
+
+    def lift(self) -> float | None:
+        """Current water (pond sensor, else heat pump inlet) minus outdoor temperature; None when unknown."""
+        water = self.inputs.pond()
+        if water is None:
+            water = self.inputs.inlet()
+        outdoor = self.inputs.outdoor()
+        return water - outdoor if water is not None and outdoor is not None else None
 
     def _surcharge(self) -> float:
         if self.options[OPT_SURCHARGE_AUTO]:
@@ -540,7 +567,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             d.known_quarters, d.surplus = prices.known, surplus
             d.prediction_error = self.tracker.mean_abs_error()
             capacity = capacity_kwh_per_k(self.settings[SET_VOLUME])
-            d.thermal_power_w = thermal_power_w(self.params, measured or "off", capacity)
+            d.thermal_power_w = thermal_power_w(self.params, measured or "off", capacity, self.lift())
             d.heat_loss_w_per_k = heat_loss_w_per_k(self.params, bool(self.settings[SET_COVER]), capacity)
             d.updated = now
             self.async_set_updated_data(d)
@@ -589,7 +616,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                 self.params, bool(self.settings[SET_COVER]), capacity
             )
             self.data.thermal_power_w = thermal_power_w(
-                self.params, self.data.measured_mode or "off", capacity
+                self.params, self.data.measured_mode or "off", capacity, self.lift()
             )
         self.async_set_updated_data(self.data)
 
@@ -610,10 +637,29 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             offset=offset.offset or 0.0,
         )
         hours = hourly(self.store.samples, self.hass.config.time_zone, self.classifier)
-        loss = fit_loss(hours, capacity, now) if capacity else None
+        fresh = fit_loss(hours, capacity, now) if capacity else None
+        if fresh is not None:
+            self.store.set_loss_fit(fresh)
+        selection = select_loss(fresh, self.store.loss_fit, capacity, loss_hours(hours, now))
+        loss = selection.fit
         pond_result = cop_pond(hours, loss, capacity, now, window)
+        eff_flow_result = cop_flow(
+            self.store.buckets,
+            flow,
+            now,
+            EFFICIENCY_DAYS,
+            float(self.options[OPT_HIGH_W]),
+            inlet=self.options[OPT_COP_INLET],
+            offset=offset.offset or 0.0,
+        )
+        eff_pond_result = cop_pond(hours, loss, capacity, now, EFFICIENCY_DAYS)
         d = self.data
+        d.efficiency_flow = fit_efficiency(eff_flow_result, "flow")
+        d.efficiency_pond = fit_efficiency(eff_pond_result, "pond")
+        d.efficiency = combine_efficiency(self.settings[SET_COP_METHOD], d.efficiency_flow, d.efficiency_pond)
+        self.params.efficiency = d.efficiency
         d.cop_flow, d.cop_pond, d.loss, d.outlet_offset = flow_result, pond_result, loss, offset
+        d.loss_selection = selection
         d.cop = combine(self.settings[SET_COP_METHOD], flow_result, pond_result)
         d.model_check = model_check(self.params, flow_result, pond_result)
         counted = [b for b in self.store.buckets if now - window * 86400 <= b.t < now and b.seconds]
@@ -633,8 +679,10 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             tz=tz,
             classifier=self.classifier,
             cover=bool(self.settings[SET_COVER]),
+            efficiency=self.params.efficiency,
         )
         params, reports = await self.hass.async_add_executor_job(self.learner.learn, self.params, ctx)
+        params.efficiency = self.data.efficiency
         self.store.set_params(params)
         self.store.extra["reports"] = [_report_dict(r) for r in reports]
         if self.options[OPT_SURCHARGE_AUTO]:

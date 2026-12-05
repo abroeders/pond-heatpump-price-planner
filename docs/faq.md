@@ -5,7 +5,7 @@ On the reference pond, low power delivers about 1.45× as much heat per kWh as h
 all-in prices rarely differ enough to make up for that, so long runs at low power are usually cheapest.
 
 **Will it ever run in an expensive quarter?**
-Yes, when that is the cheapest way to keep the pond in its band, for example on cold days when low power
+Yes, when that is the cheapest way to keep the water in its band, for example on cold days when low power
 barely keeps up and preheating would need high power. It optimises on real cost.
 
 **Why is there no COP per day?**
@@ -18,7 +18,14 @@ If Home Assistant can change its setpoint through a `climate` entity, and the he
 with the difference between setpoint and water temperature, yes. Check the setpoint offsets for your heat
 pump (see [configuration](configuration.md#finding-the-setpoint-offsets-for-another-heat-pump)).
 
-**Can it heat a swimming pool or a buffer tank?**
+**Does it work for a swimming pool?**
+Yes. Choose *Swimming pool* as the water type when you add the integration. The planning is the same for a
+pond and a pool: the model learns how fast your water warms up and cools down. The water type only changes
+names, icons and the card (a pool with a ladder, *Pool temperature*, *COP pool method*). It was developed and
+measured on a pond. You can change the water type later in the options, see
+[Water type](configuration.md#water-type).
+
+**Can it heat a buffer tank?**
 The model fits any body of water that is heated by one heat pump and loses heat to the outdoor air. It is
 built and tested for a pond.
 
