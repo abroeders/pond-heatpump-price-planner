@@ -7,11 +7,18 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-12-05
+
 ### Added
 
 - Water type: choose between a pond and a swimming pool in the first setup step, and change it later in the
   options. Dialogs, entity names, state texts, icons and the card (pool illustration) follow the choice;
   entity IDs, the learned model and the planning stay the same. Existing installations become a pond (#75).
+- Card: animated koi in the pond and a swim ring in the pool (#75).
+- Pond-method COP: the last valid heat-loss fit is stored and used when too few off-hours are available for a
+  new fit, for example during long frost periods. New attributes `loss_source` (`fresh` / `stored` / `none`),
+  `loss_fitted_at`, `loss_hours` and `loss_hours_needed` show where the value comes from (#63).
+- Installation docs: the Marketplace catalog, adding by link and the HACS routes (#76).
 
 ### Changed
 
@@ -275,7 +282,8 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Home Assistant 2026.3 or later.
 
-[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.0...HEAD
+[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.1...HEAD
+[2026.12.1]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.0...v2026.12.1
 [2026.12.0]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.10...v2026.12.0
 [2026.11.10]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.9...v2026.11.10
 [2026.11.9]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.8...v2026.11.9
