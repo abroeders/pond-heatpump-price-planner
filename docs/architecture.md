@@ -140,6 +140,10 @@ classDiagram
         +Optional~str~ capacity_preset
         +mode(power_w, preset) Optional~str~
     }
+    class CoolingByLift {
+        <<function>>
+        +cooling_by_lift(params) dict
+    }
     class Hour {
         +float t
         +float pond
@@ -240,6 +244,7 @@ classDiagram
     LiftEfficiency <|.. ConstantEfficiency
     LiftEfficiency <|.. LinearEfficiency
     ModelParams o-- "1" LiftEfficiency
+    CoolingByLift ..> ModelParams : reads
     LearningContext o-- "1" LiftEfficiency
     LearningContext o-- ModeClassifier
     LearningContext o-- "*" Sample

@@ -7,6 +7,11 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+
+- Cooling by ΔT: a table on the card with the modelled cooling per ΔT class, with and without the insulation
+  cover, and the saving; the cooling coefficient sensor gets the attribute `cooling_by_lift` (#79).
+
 ## [2026.12.1] - 2026-12-05
 
 ### Added

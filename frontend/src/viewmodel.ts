@@ -109,6 +109,19 @@ export interface ModelSectionModel {
   /** efficiency change per kelvin of ΔT, e.g. "−2.1 %/K ΔT"; null without a fit */
   efficiency: string | null;
   copTable: CopTableModel | null;
+  coolingTable: CoolingTableModel | null;
+}
+
+export interface CoolingTableModel {
+  bins: readonly string[];
+  /** K/day per bin; negative: the pond gains heat */
+  open: (string | null)[];
+  cover: (string | null)[];
+  saving: (string | null)[];
+  /** index of the bin of the current ΔT; null when unknown */
+  current: number | null;
+  /** the cover value is still an estimate */
+  coverEstimate: boolean;
 }
 
 export const LIFT_BINS = ["<5", "5-10", "10-15", ">=15"] as const;
@@ -213,6 +226,27 @@ export function heatPumpEntities(
     if (v) out[k as HeatPumpKey] = v;
   }
   return out;
+}
+
+const LIFT_LIMITS = [5, 10, 15];
+
+function coolingTableModel(attrs: Record<string, any>, liftNow: number | null, language: string): CoolingTableModel | null {
+  const by = attrs.cooling_by_lift;
+  if (!by || typeof by !== "object") return null;
+  const cell = (bin: string, key: string, digits: number, scale = 1) => {
+    const v = num(by[bin]?.[key]);
+    return v === null ? null : numberText(v * scale, digits, language);
+  };
+  const open = LIFT_BINS.map((b) => cell(b, "open", 1));
+  if (open.every((v) => v === null)) return null;
+  return {
+    bins: LIFT_BINS,
+    open,
+    cover: LIFT_BINS.map((b) => cell(b, "cover", 1)),
+    saving: LIFT_BINS.map((b) => { const v = cell(b, "saving", 0, 100); return v === null ? null : `${v} %`; }),
+    current: liftNow === null ? null : LIFT_LIMITS.filter((limit) => liftNow >= limit).length,
+    coverEstimate: attrs.k_cover_learned === false,
+  };
 }
 
 function copTableModel(attrs: Record<string, any>, liftNow: number | null, language: string): CopTableModel | null {
@@ -409,6 +443,7 @@ export function buildViewModel(hass: HomeAssistant, config: CardConfig, now = Da
     efficiency:
       slope === null ? null : `${slope < 0 ? "−" : slope > 0 ? "+" : ""}${numberText(Math.abs(slope), 1, language)} %/K ΔT`,
     copTable,
+    coolingTable: coolingTableModel(ca, num(copEntity?.attributes.lift_now), language),
   };
 
   const planMissing = plan ? null : available(mode) ? String(mode.attributes.reason ?? "no_plan") : "unavailable";
