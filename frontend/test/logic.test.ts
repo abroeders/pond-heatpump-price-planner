@@ -224,6 +224,27 @@ describe("view model", () => {
     });
   });
 
+  it("builds the cooling table by ΔT with the current column and the estimate marker", () => {
+    const cell = (open: number, cover: number, saving: number | null) => ({ lift: 0, open, cover, saving });
+    const byLift = { "<5": cell(-0.3, -0.4, null), "5-10": cell(1.2, 0.7, 0.417), "10-15": cell(2.4, 1.4, 0.417), ">=15": cell(3.6, 2.1, 0.417) };
+    const model = (attrs: Record<string, unknown>, lift: number | null, lang = "en") => {
+      const hass = fakeHass({
+        "sensor.pond_cooling_coefficient": { state: "0.012", attributes: attrs, last_updated: "x" },
+        "sensor.pond_cop": { state: "5", attributes: lift === null ? {} : { lift_now: lift }, last_updated: "x" },
+      });
+      hass.locale = { language: lang };
+      return buildViewModel(hass, config).model!.coolingTable;
+    };
+    expect(model({ cooling_by_lift: byLift, k_cover_learned: false }, 6.3)).toEqual({
+      bins: ["<5", "5-10", "10-15", ">=15"], open: ["-0.3", "1.2", "2.4", "3.6"], cover: ["-0.4", "0.7", "1.4", "2.1"],
+      saving: [null, "42 %", "42 %", "42 %"], current: 1, coverEstimate: true,
+    });
+    expect(model({ cooling_by_lift: byLift, k_cover_learned: true }, 15)).toMatchObject({ current: 3, coverEstimate: false });
+    expect(model({ cooling_by_lift: byLift }, null)).toMatchObject({ current: null });
+    expect(model({ cooling_by_lift: byLift }, 6, "nl")!.open[1]).toBe("1,2");
+    expect(model({}, 6)).toBeNull();
+  });
+
   it("reports a missing device and changes its signature only when entities change", () => {
     expect(buildViewModel(fakeHass(), { type: "x" }).missingDevice).toBe(true);
     const a = buildViewModel(fakeHass(), config).signature;

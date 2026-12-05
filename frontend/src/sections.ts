@@ -3,7 +3,7 @@
 import { css, html, nothing, type TemplateResult } from "lit";
 import { time } from "./format";
 import type { Localizer } from "./localize";
-import type { CopCell, CopTableModel, FiguresModel, GaugeModel, ModelSectionModel, SwitchModel } from "./viewmodel";
+import type { CoolingTableModel, CopCell, CopTableModel, FiguresModel, GaugeModel, ModelSectionModel, SwitchModel } from "./viewmodel";
 
 function item(label: string, value: string | null): TemplateResult | typeof nothing {
   return value === null ? nothing : html`<div class="fig"><span class="v">${value}</span><span class="l">${label}</span></div>`;
@@ -64,6 +64,23 @@ export function copTable(m: CopTableModel, t: Localizer): TemplateResult {
   </div>`;
 }
 
+export function coolingTable(m: CoolingTableModel, t: Localizer): TemplateResult {
+  const row = (label: string, values: (string | null)[], cls = "") =>
+    html`<tr class=${cls}><th>${label}</th>${values.map((v, i) => html`<td class=${i === m.current ? "now" : ""}>${v ?? "–"}</td>`)}</tr>`;
+  const cover = m.coverEstimate ? `${t("cooling_cover")} (${t("estimate")})` : t("cooling_cover");
+  return html`<div class="cop cooling">
+    <div class="l">${t("cooling_by_lift")}</div>
+    <div class="cop-scroll"><table>
+      <thead><tr><th></th>${m.bins.map((b, i) => html`<th class=${i === m.current ? "now" : ""}>${b} K</th>`)}</tr></thead>
+      <tbody>
+        ${row(t("cooling_open"), m.open)}
+        ${row(cover, m.cover)}
+        ${row(t("cover_saves"), m.saving, "totals")}
+      </tbody>
+    </table></div>
+  </div>`;
+}
+
 export function modelSection(m: ModelSectionModel, t: Localizer): TemplateResult {
   const cover = m.coolingCover === null ? null : m.coverEstimate ? `${m.coolingCover} ${t("estimate")}` : m.coolingCover;
   const rows: [string, string | null, boolean?][] = [
@@ -80,6 +97,7 @@ export function modelSection(m: ModelSectionModel, t: Localizer): TemplateResult
   ];
   return html`<details class="model"><summary>${t("model")}</summary>
     <table>${rows.filter(([, v]) => v !== null).map(([l, v, on]) => html`<tr class=${on ? "current" : ""}><td>${l}</td><td>${v}</td></tr>`)}</table>
+    ${m.coolingTable ? coolingTable(m.coolingTable, t) : nothing}
     ${m.copTable ? copTable(m.copTable, t) : nothing}
   </details>`;
 }
@@ -102,6 +120,7 @@ export const sectionStyles = css`
   .cop th { font-weight: 500; text-align: left; padding: 2px 12px 2px 0; white-space: nowrap; }
   .cop thead th { font-size: 11px; color: var(--secondary-text-color); }
   .cop td.dimmed { opacity: 0.45; }
+  .cop .now { font-weight: 700; color: var(--primary-text-color); }
   .cop td.empty { color: var(--secondary-text-color); }
   .cop td.total, .cop tr.totals th { font-weight: 600; }
   .cop tr.totals { border-top: 1px solid var(--divider-color, #e0e0e0); }
