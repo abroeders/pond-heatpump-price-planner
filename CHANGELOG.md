@@ -7,6 +7,8 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2026.12.2] - 2026-12-05
+
 ### Added
 
 - Cooling by ΔT: a table on the card with the modelled cooling per ΔT class, with and without the insulation
@@ -287,7 +289,8 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Home Assistant 2026.3 or later.
 
-[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.1...HEAD
+[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.2...HEAD
+[2026.12.2]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.1...v2026.12.2
 [2026.12.1]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.0...v2026.12.1
 [2026.12.0]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.10...v2026.12.0
 [2026.11.10]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.9...v2026.11.10
