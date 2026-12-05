@@ -3,7 +3,7 @@
 Without a dynamic tariff you can still use the planner. Most fixed contracts have two prices: a normal
 (peak) tariff during the day and a lower off-peak tariff at night and in the weekend. With a small template
 sensor, Home Assistant publishes these prices for today and tomorrow in a format the integration
-recognises. The planner then moves heating to the off-peak hours whenever the pond allows it.
+recognises. The planner then moves heating to the off-peak hours whenever the water allows it.
 
 ## 1. The template sensor
 
@@ -150,7 +150,7 @@ looks 24–48 hours ahead with them.
 ## 4. What the planner does with two tariffs
 
 - **Within the band:** it heats in the off-peak hours as much as the band allows, and keeps the heat pump
-  off during the day when the pond can coast.
+  off during the day when the water can coast.
 - **Low power still pays off most.** With two prices the difference is small (often 15–25 %), and low power
   is about 1.45× as efficient as high power. The planner will not switch to high power just to use the
   night tariff, unless the band leaves no other option.

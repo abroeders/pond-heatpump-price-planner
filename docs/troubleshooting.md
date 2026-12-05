@@ -17,9 +17,9 @@ Download diagnostics*).
 
 ## The mode sensor says `no_plan` or is unavailable
 
-**Cause.** No pond temperature, or the planning failed.
+**Cause.** No pond or pool temperature, or the planning failed.
 
-**Fix.** Check that the pond sensor has a numeric state. Look in *Settings → System → Logs* for messages from
+**Fix.** Check that the temperature sensor has a numeric state. Look in *Settings → System → Logs* for messages from
 `pond_heatpump_price_planner`.
 
 ## `price_status` is `limited_prices` or `no_prices`
@@ -46,7 +46,7 @@ midnight with day-ahead prices when tomorrow's prices are late.
 **Symptom.** *Model learned* stays unknown, or `reports` say "not enough hours".
 
 **Cause.** The slow fit needs at least 300 hours in its 28-day window, with at least 20 hours in a mode to
-learn that mode. The cooling fit needs 24 night hours with a clear difference between pond and outdoor
+learn that mode. The cooling fit needs 24 night hours with a clear difference between water and outdoor
 temperature.
 
 **Fix.**
@@ -58,22 +58,30 @@ temperature.
 **Symptom.** *Prediction error* is well above 0.2 K for days.
 
 **Causes.**
-- Sun on the pond (spring, summer).
+- Sun on the pond or pool (spring, summer).
 - Topping up with tap water, heavy rain.
 - A changed installation.
-- A pond sensor in a place that does not represent the pond.
+- A temperature sensor in a place that does not represent the water.
 
 **Fix.**
-- The rolling plan corrects errors every quarter. A larger `margin` keeps the pond safely inside the band.
+- The rolling plan corrects errors every quarter. A larger `margin` keeps the water safely inside the band.
 - After a lasting change, *Learn now*.
 
 ## The COP looks wrong
 
 - **Flow COP too high or too low:** it scales with the `flow` setting; check the flow.
-- **Pond COP unavailable:** set `pond_volume`, and wait for enough off-hours to fit the loss.
+- **Pond or pool COP unavailable:** set the pond or pool volume (`pond_volume`), and wait for enough off-hours to fit the loss.
 - **No values in a breakdown group:** fewer than 24 hours in that group.
 - **`model_check` warns:** the model's efficiency ratio differs from both COP methods. Run *Learn now*. If it
   stays, check `low_w` and `high_w`.
+
+## The names say pond, but I have a pool (or the other way round)
+
+**Cause.** The water type was chosen wrongly when the integration was added.
+
+**Fix.** *Settings → Devices & services → Pond/Pool Heat Pump Price Planner → Configure* and choose the water
+type. Only names and icons change; entity IDs, the model and the history stay. See
+[Water type](configuration.md#water-type).
 
 ## Migration error after updating from a development version
 

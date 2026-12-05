@@ -1,25 +1,25 @@
 # How it works
 
-The planner predicts the pond temperature with a model it learns itself. It chooses for every quarter hour
-of the next 24–36 hours whether the heat pump is off, runs at low power or at high power, so that the pond
-stays in its band at the lowest cost. Every quarter it plans again with fresh measurements and executes only
+The planner predicts the temperature of the pond or pool with a model it learns itself. It chooses for every
+quarter hour of the next 24–36 hours whether the heat pump is off, runs at low power or at high power, so that
+the water stays in its band at the lowest cost. Every quarter it plans again with fresh measurements and executes only
 the first quarter. Safety rules check every decision before it reaches the heat pump.
 
 ## 1. In short
 
 - **Low power is cheaper per unit of heat.** On the reference pond low power (≈ 400 W) delivers about
   1.45× as much heat per kWh as high power (≈ 900 W). The planner therefore prefers long runs at low power.
-- **The pond is a heat store.** A pond of 21 m³ needs 24 kWh of heat per degree and cools by only about
-  0.07–0.1 K per hour in November. Skipping a few expensive hours costs a few tenths of a degree, which the
+- **The water is a heat store.** The reference pond of 21 m³ needs 24 kWh of heat per degree and cools by only
+  about 0.07–0.1 K per hour in November. Skipping a few expensive hours costs a few tenths of a degree, which the
   planner makes up in cheaper quarters.
 - **Expensive quarters are avoided when that pays off.** Sometimes running through an expensive quarter is
   the cheapest option, for example when the alternative is preheating at high power, which is less
   efficient. The planner optimises on real cost.
-- **It learns your pond.** Every night it updates how fast the pond warms and cools. An insulation cover in
+- **It learns your pond or pool.** Every night it updates how fast the water warms and cools. An insulation cover in
   winter shows up within a week, even without telling it.
 - **Boost for cold weather.** With an efficient and a capacity preset configured, two more modes run the
   heat pump on its capacity preset: boost (high power) and boost low (low power). The planner uses boost
-  when high cannot keep the pond in its band and boost low when learning shows it is the cheapest per
+  when high cannot keep the water in its band and boost low when learning shows it is the cheapest per
   kelvin; the integration switches the preset itself
   ([configuration](configuration.md#boost-capacity-preset)).
 
@@ -41,7 +41,8 @@ $$
 | $c$ | constant offset (K/h): pumps, evaporation, ground | −0.0115 |
 | $T_{out}$ | outdoor temperature (weather forecast over the horizon) | |
 
-Until the integration has its own data, these reference values are the defaults.
+Until the integration has its own data, these reference values are the defaults. They are the same for a pond
+and a pool: the water type only changes names and icons.
 
 **Outdoor factor.** A heat pump delivers less heat per kWh in the cold. The factor
 $f(T) = 1 + \beta \cdot (T - T_{ref})$ is linear, flat outside the measured outdoor range, and limited to
@@ -51,10 +52,10 @@ the factor.
 
 ## 3. Learning
 
-The integration stores one sample per quarter hour for 42 days: pond temperature, outdoor temperature,
+The integration stores one sample per quarter hour for 42 days: water temperature, outdoor temperature,
 mean heat pump power, cover state and price. On first start it fills this from the recorder.
 
-The fits use hourly aggregates. The pond temperature changes slowly and is measured with limited
+The fits use hourly aggregates. The water temperature changes slowly and is measured with limited
 resolution, so the slope of hour $h$ is taken over four hours:
 
 $$
@@ -116,14 +117,14 @@ $$
   (option `overshoot`, 1–2; 1 = the top of the band). Between the top of the band and the ceiling minus
   the margin only a small penalty applies: $o_t$ is how far the temperature is above the band, with
   $w_3$ = 0.01 €/K. The plan goes there only when it pays off: heat bought in cheap quarters before
-  expensive ones, or a start saved by one longer run. A warmer pond also loses more heat, which the model
+  expensive ones, or a start saved by one longer run. Warmer water also loses more heat, which the model
   already includes.
-- **Heat value:** $v$ is the value of heat left in the pond at the end (mean price × low power ÷ low heating
-  rate), counted only up to the top of the band. It stops the plan from emptying the pond just before the
+- **Heat value:** $v$ is the value of heat left in the water at the end (mean price × low power ÷ low heating
+  rate), counted only up to the top of the band. It stops the plan from emptying the heat store just before the
   horizon, without filling it up to the ceiling there.
 
 The minimum is found with dynamic programming over a temperature grid (0.02 K) and the previous mode,
-backwards from the horizon. The plan is then read forwards from the measured pond temperature. A 36-hour
+backwards from the horizon. The plan is then read forwards from the measured water temperature. A 36-hour
 plan takes 25–45 ms.
 
 ### Expensive-quarter surcharge
@@ -134,7 +135,7 @@ them more strongly. Every night the integration replays the last 14 days for 0, 
 - planning every hour with only the prices known at that time;
 - choosing the surcharge with the lowest real cost;
 - with near-equal cost the smallest one wins;
-- candidates that let the pond leave the band are rejected.
+- candidates that let the water leave the band are rejected.
 
 On the reference pond this was 0 every time.
 
@@ -144,7 +145,7 @@ Before the plan reaches the heat pump, these rules apply in order:
 
 | Situation | Mode |
 |---|---|
-| no pond temperature for 30 min | low |
+| no water temperature for 30 min | low |
 | more than 0.3 K below the band | boost when configured, otherwise high (low if high is not allowed) |
 | below the band | at least low; boost low from the plan is kept (the rules never choose it themselves) |
 | above the ceiling (target + overshoot × band; the top of the band by default) | off |

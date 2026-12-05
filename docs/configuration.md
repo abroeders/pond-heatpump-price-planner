@@ -8,10 +8,11 @@ entities; see [Entities](entities.md).
 
 | Key | Name in the UI | Required | Effect when left out |
 |---|---|---|---|
-| `pond_temperature` | Pond temperature | yes | – |
+| `water_type` | Water type (*Pond* or *Swimming pool*) | yes | – (chosen in the first setup step, see [Water type](#water-type)) |
+| `pond_temperature` | Pond temperature / Pool temperature | yes | – (the key is the same for both water types) |
 | `heat_pump` | Heat pump | yes | – (one planner per heat pump) |
 | `power` | Heat pump power | yes | – |
-| `inlet_temperature` | Water inlet temperature | no | setpoints are based on the rounded pond temperature |
+| `inlet_temperature` | Water inlet temperature | no | setpoints are based on the rounded water temperature |
 | `outdoor_temperature` | Outdoor temperature | yes | – |
 | `price` | Price sensor | no | no prices: the plan minimises energy (`price_status`: `no_prices`) |
 | `price_forecast` | Price forecast sensor | no | the horizon ends at the last known price |
@@ -23,6 +24,9 @@ entities; see [Entities](entities.md).
 | `energy` | Heat pump energy | no | electricity for the COP from the power sensor |
 | `air_inlet_temperature` | Air inlet temperature | no | the outdoor sensor is used for the COP per outdoor temperature |
 | `circulation` | Circulation through the heat pump (binary sensor) | no | water is assumed to always flow when the outlet sensor is calibrated |
+
+The first setup step asks for the name and the water type; the second step is called *Pond and heat pump* or
+*Swimming pool and heat pump*, after the water type, and has the same fields.
 
 ### Price sensor formats
 
@@ -54,7 +58,8 @@ A solar forecast sensor is read from a `forecast` list with `w` (W) per entry, o
 
 ## Options
 
-*Settings → Devices & services → Pond/Pool Heat Pump Price Planner → Configure.* The first part of the dialog:
+*Settings → Devices & services → Pond/Pool Heat Pump Price Planner → Configure.* The dialog starts with the
+water type (see [Water type](#water-type)), then follows the planner settings:
 
 ![The first options of the planner](images/ha-options.png)
 
@@ -69,8 +74,8 @@ A solar forecast sensor is read from a `forecast` list with `w` (W) per entry, o
 | [`base_load`](#solar-surplus) | 300 W | 0–5000 W | household use that solar covers first | higher: less surplus for the heat pump |
 | [`start_penalty`](#planner-tuning) | 0.05 € | 0–1 € | cost the planner adds per start | higher: longer runs, fewer starts, slightly higher cost |
 | [`margin`](#planner-tuning) | 0.07 K | 0–0.2 K | the plan stays this far inside the band | higher: fewer safety interventions, a little less room to shift |
-| [`overshoot`](#planner-tuning) | 1 | 1–2 (× band) | the plan may store heat above the band, up to the ceiling target + overshoot × band | higher: more heat bought in cheap quarters before expensive ones, a slightly warmer pond and a little more heat loss; 1 = never above the band |
-| [`allow_high`](#planner-tuning) | on | on/off | the planner may use high power | off: never high, except as low when the pond is far below the band |
+| [`overshoot`](#planner-tuning) | 1 | 1–2 (× band) | the plan may store heat above the band, up to the ceiling target + overshoot × band | higher: more heat bought in cheap quarters before expensive ones, slightly warmer water and a little more heat loss; 1 = never above the band |
+| [`allow_high`](#planner-tuning) | on | on/off | the planner may use high power | off: never high, except as low when the water is far below the band |
 | [`surcharge_auto`](#planner-tuning) | on | on/off | choose the expensive-quarter surcharge every night | off: use `surcharge` |
 | [`surcharge`](#planner-tuning) | 0 €/kWh | 0–2 €/kWh | planning-only surcharge on the most expensive 25 % of quarters | higher: avoids expensive quarters more, at a possibly higher real cost |
 | [`horizon`](#planner-tuning) | 36 h | 6–48 h | how far ahead the planner looks | limited by the available prices |
@@ -85,13 +90,26 @@ A solar forecast sensor is read from a `forecast` list with `w` (W) per entry, o
 | `cop_window` | 14 d | 7–42 d | window of the COP sensors | shorter: follows changes faster, more noise |
 | `run_threshold` | 100 W | 0–2000 W | flow COP: running above this power | – |
 | `settle_minutes` | 20 min | 0–120 min | flow COP: ignore this long after each start | lower: includes unstable start-up readings |
-| `cop_inlet` | heat pump inlet | heat pump inlet, pond temperature sensor | inlet temperature of the flow COP | the pond sensor is more precise when the heat pump reports whole degrees, see [COP](cop.md#calibrating-whole-degree-sensors) |
+| `cop_inlet` | heat pump inlet | heat pump inlet, pond or pool temperature sensor | inlet temperature of the flow COP | the pond or pool sensor is more precise when the heat pump reports whole degrees, see [COP](cop.md#calibrating-whole-degree-sensors) |
 | `cop_outlet_correction` | empty | −2–2 K | added to the outlet temperature of the flow COP | empty: learned while the heat pump is off and water flows |
 | `language` | automatic | automatic, English, Nederlands | language of the entity names, the explanatory attributes (`reason_text` and friends) and the card | see below |
 | `preset_efficient` | empty | the heat pump's presets | preset for off, low and high | empty (both): the planner never changes the preset; see [Boost](#boost-capacity-preset) |
 | `preset_capacity` | empty | the heat pump's presets | preset for boost and boost low: more power, lower COP | set both presets, and two different ones, to enable boost and boost low |
 
 Saving the options restarts the planner. The learned model and the stored data are kept.
+
+### Water type
+
+| Key | Default | Choices | Meaning | Effect of changing it |
+|---|---|---|---|---|
+| `water_type` | the choice made in the setup | *Pond*, *Swimming pool* | what the heat pump heats | names and icons only |
+
+*Configure* opens with this choice, before the planner settings. Changing it only changes the names, the icons
+and the texts of the planner: *Pool temperature* instead of *Pond temperature*, *Pool volume* instead of *Pond
+volume*, *COP pool method* instead of *COP pond method*, and *Predicted pool temperature in 4 h* instead of
+*Predicted pond temperature in 4 h* (see [Entities](entities.md#pond-and-pool-names)). The entity IDs, the
+learned model, the stored data and the planning stay the same, so dashboards, automations and history keep
+working. The planner restarts when you save.
 
 ### Price and feed-in
 
@@ -170,13 +188,13 @@ the learned model.
   rarely have to step in. Raise it if the safety rules often step in; lower it to give the plan more room. With a very narrow band a high margin leaves little room.
 - **`overshoot`:** how far above the band the plan may store heat, as a multiple of the band: the ceiling is
   target + `overshoot` × band. 1 means never above the band. The ceiling is also where the safety rules
-  switch the heat pump off. It only has an effect when a warmer pond saves money, that is when prices
+  switch the heat pump off. It only has an effect when warmer water saves money, that is when prices
   differ enough between quarters, and it does so at the cost of a little extra heat loss
   ([how it works](how-it-works.md#optimisation)). Start with 1; try 1.5 when the price differences are
-  large and a warmer pond is acceptable. Together with the band setting it decides the maximum temperature
-  of your pond.
+  large and warmer water is acceptable. Together with the band setting it decides the maximum temperature
+  of your pond or pool.
 - **`allow_high`:** when off, the planner and the safety rules do not choose high (and not boost). Low is
-  used instead, also when the pond is far below the band. Boost low stays available with both presets set.
+  used instead, also when the water is far below the band. Boost low stays available with both presets set.
   Use it when high power is not wanted, for example because it runs the heat pump inefficiently or loudly.
 - **`surcharge_auto`, `surcharge`:** a planning-only surcharge in €/kWh on the purchase price of the most
   expensive 25 % of the quarters of each 24 h block. It makes the planner avoid them more than the real
@@ -204,7 +222,7 @@ Home Assistant has two languages: the **profile language** of each user (menus, 
 profile language.
 
 With *English* or *Nederlands* the planner uses that language whatever Home Assistant uses, for example a
-Dutch pond planner in an English Home Assistant:
+Dutch planner in an English Home Assistant:
 - entity names, e.g. *Stand* instead of *Mode*; entity ids do not change;
 - the text attributes `reason_text`, `apply_result_text` and `price_status_text` (see [entities](entities.md));
 - the card: texts, dates and numbers (`vr 21 nov`, `€ 0,33`), unless the card has its own language option.
@@ -215,7 +233,7 @@ repair dialogs, and the translated states and attributes in the entity dialog.
 ### Boost (capacity preset)
 
 Some heat pumps have an efficient and a capacity preset, such as `quiet_heat` and `quick_heat` on a W'eau.
-On the efficient preset, high may not be enough to keep the pond in its band in cold weather.
+On the efficient preset, high may not be enough to keep the water in its band in cold weather.
 
 With `preset_efficient` and `preset_capacity` set, the planner gets two more modes on the capacity preset:
 **boost** (high power, setpoint offset `offset_boost`) and **boost low** (low power, setpoint offset

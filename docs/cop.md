@@ -1,6 +1,6 @@
 # COP, heat loss and thermal power
 
-The integration shows how efficiently the heat pump heats the pond. Two independent methods calculate the
+The integration shows how efficiently the heat pump heats the pond or pool. Two independent methods calculate the
 COP (coefficient of performance: heat delivered ÷ electricity used). You choose which one the COP sensor
 shows: method 1, method 2, or the average of both. Both methods are always available as attributes.
 
@@ -18,14 +18,14 @@ at least 7 days (default 14), never per moment or per day.
 | Symbol | Meaning | Unit |
 |---|---|---|
 | $\dot V$ | water flow through the heat pump (setting) | m³/h |
-| $V$ | pond volume (setting) | m³ |
+| $V$ | pond or pool volume (setting) | m³ |
 | $c_w$ | volumetric heat capacity of water: 1.163 | kWh/(m³·K) |
-| $C = V \cdot c_w$ | thermal capacity of the pond | kWh/K |
+| $C = V \cdot c_w$ | thermal capacity of the water | kWh/K |
 | $T_{in}, T_{out}$ | water temperature into / out of the heat pump | °C |
-| $T_p, T_o$ | pond temperature / outdoor temperature | °C |
+| $T_p, T_o$ | water temperature / outdoor temperature | °C |
 | $P$ | electrical power of the heat pump | kW |
 | $E$ | electrical energy (energy counter) | kWh |
-| $Q$ | heat delivered to the pond | kWh |
+| $Q$ | heat delivered to the water | kWh |
 
 ## Method 1: flow (live)
 
@@ -69,10 +69,10 @@ Whole-degree water sensors can be biased in a way that never averages out. On th
 inlet stayed at 14 °C for days while the pond was 14.6 °C, and with the heat pump off the outlet read 0.28 K
 below the pond. With a difference of about 0.85 K this turned a COP of about 4.5 into 6.0. Two options help:
 
-- **`cop_inlet` = pond temperature sensor**: the pond sensor (resolution about 0.06 K) replaces the inlet.
-  The water reaches the heat pump at pond temperature.
+- **`cop_inlet` = pond or pool temperature sensor**: the water sensor (resolution about 0.06 K) replaces the
+  inlet. The water reaches the heat pump at the temperature of the pond or pool.
 - **Outlet correction** $c$: while the heat pump has been off for at least 30 minutes and water flows, the
-  outlet should read the pond temperature. The integration averages the difference over the last 21 days:
+  outlet should read the water temperature. The integration averages the difference over the last 21 days:
 
 $$
 c = \frac{\int_{\text{off, flowing}} \big(T_{pond} - T_{out}\big)\,dt}{\int_{\text{off, flowing}} dt}
@@ -92,9 +92,9 @@ that keeps the heat pump on low most of the time leaves few off hours, so the fi
 **Sensitivity.** $\mathrm{COP}_1$ is proportional to $\dot V$. At 3 m³/h a change of 0.25 m³/h moves
 the COP by about 8 %. The flow is rarely measured, so method 2 serves as a check.
 
-## Method 2: the pond itself (check, no flow needed)
+## Method 2: the water itself (check, no flow needed)
 
-The pond is a large heat store. The heat delivered follows from how fast it warms up, plus the heat it
+The water is a large heat store. For a pool the sensor and the key are called the pool method. The heat delivered follows from how fast it warms up, plus the heat it
 loses at the same time.
 
 ### Heat loss
@@ -123,7 +123,7 @@ $$
 
 ### Slope and averaging window
 
-The pond temperature changes slowly and is measured with limited resolution. The slope of hour $h$ is
+The water temperature changes slowly and is measured with limited resolution. The slope of hour $h$ is
 therefore taken over four hours, from the middle of hour $h-2$ to the middle of hour $h+2$:
 
 $$
@@ -190,7 +190,7 @@ The fit is repeated after every COP update and is not stored.
 
 ## Heat loss coefficient (W/K)
 
-How much heat the pond loses per kelvin of difference with the outdoor air. It comes from the thermal model
+How much heat the water loses per kelvin of difference with the outdoor air. It comes from the thermal model
 that the planner uses: $k$ is the cooling coefficient in 1/h, learned every night, with a separate value
 when the insulation cover is on.
 
@@ -204,7 +204,7 @@ temperature range they give a similar total.
 
 ## Thermal power (W)
 
-The heat the heat pump delivers to the pond now, from the thermal model:
+The heat the heat pump delivers to the water now, from the thermal model:
 
 $$
 \dot Q_m = g_m \cdot P_m \cdot C \cdot 1000 \qquad [\text{W}]

@@ -31,7 +31,7 @@ happens.
   exchange price to all-in.
 - **Solar surplus**, valued at the feed-in price.
 - **Safety rules** with hysteresis, a dry-run mode, and a repair issue when the heat pump does not follow.
-- **COP** by two independent methods (water flow and the pond itself), plus heat loss and thermal power.
+- **COP** by two independent methods (water flow and the water itself), plus heat loss and thermal power.
 - **Built-in Lovelace card** with an animated heat pump drawing, a thermostat with the band, the plan and
   the key figures; no separate download.
 - **Everything in the UI**, in English and Dutch; the planner and its card can use another language than Home
@@ -59,9 +59,9 @@ them as described in [Configuration](https://abroeders.github.io/pond-heatpump-p
    [![Open your Home Assistant instance and add a repository to the Marketplace.](https://my.home-assistant.io/badges/marketplace_repositories.svg)](https://my.home-assistant.io/redirect/marketplace_repositories/)
 2. **Install.** Open *Pond/Pool Heat Pump Price Planner*, **Install** (HACS: *Download*) and restart Home Assistant.
 3. **Add the integration.** *Settings → Devices & services → Add integration → Pond/Pool Heat Pump
-   Price Planner*, then link your sensors.
-4. **First settings.** Set the target on the thermostat, and the band, pond volume and flow on the device page. Set the
-   price options if your price sensor shows a bare exchange price.
+   Price Planner*, choose pond or swimming pool, then link your sensors.
+4. **First settings.** Set the target on the thermostat, and the band, pond or pool volume and flow on the device page.
+   Set the price options if your price sensor shows a bare exchange price.
 5. **Dry run first.** Watch the plan for a week, then turn on *Control the heat pump*.
 
 The [installation guide](https://abroeders.github.io/pond-heatpump-price-planner/installation/) explains every step.
