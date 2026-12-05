@@ -17,6 +17,19 @@ function pond() {
     <clipPath id="phpc-tub"><path d="M61 381 H579 V450 Q579 459 570 459 H70 Q61 459 61 450 Z"/></clipPath>
     <g clip-path="url(#phpc-tub)">
       <path class="wave" d=${WAVE_TOP}/><path class="wave2" d=${WAVE_BACK}/>
+      ${koi()}
+    </g>`;
+}
+
+// A koi swimming through the pond: head at the origin, tail to the right; scaled and moved by CSS.
+function koi() {
+  return svg`
+    <g class="koi" transform="translate(150 436) scale(0.2)">
+      <path class="koi-body" d="M0 0 C 14 -52 110 -66 200 -26 L 262 -52 L 246 0 L 262 52 L 200 26 C 110 66 14 52 0 0 Z"/>
+      <path class="koi-patch" d="M70 -46 C 100 -52 140 -44 160 -30 C 140 -10 100 -10 76 -22 Z"/>
+      <path class="koi-patch" d="M150 24 C 170 20 190 22 200 26 C 186 40 164 42 150 24 Z"/>
+      <path class="koi-fin" d="M96 -54 C 120 -78 160 -74 180 -36 C 150 -46 124 -52 96 -54 Z"/>
+      <circle cx="38" cy="-14" r="7" fill="#111"/>
     </g>`;
 }
 
@@ -26,6 +39,9 @@ function pool() {
     <clipPath id="phpc-tub"><rect x="61" y="381" width="518" height="78"/></clipPath>
     <g clip-path="url(#phpc-tub)">
       <path class="wave" d=${WAVE_TOP}/><path class="wave2" d=${WAVE_BACK}/>
+    </g>
+    <g class="ring" transform="translate(190 394)">
+      <ellipse rx="20" ry="8" class="ring-band"/><ellipse rx="20" ry="8" class="ring-stripes"/>
     </g>
     <path d="M52 376 H588" class="tiles"/>
     <g class="ladder">
@@ -182,11 +198,29 @@ export const illustrationStyles = css`
   .piston.on { animation: pump 0.6s ease-in-out infinite; }
   .wave { animation: wave 8s linear infinite reverse; }
   .wave2 { animation: wave 12s linear infinite; }
+  .koi { opacity: 0.85; animation: koi 26s ease-in-out infinite; }
+  .ring { animation: ring 3.2s ease-in-out infinite; }
+  .ring-band { fill: none; stroke: #fff; stroke-width: 9; }
+  .ring-stripes { fill: none; stroke: #e53935; stroke-width: 9; stroke-dasharray: 12 12; }
+  .koi-body { fill: #f57c00; } .koi-patch { fill: #fff; } .koi-fin { fill: #e65100; }
   @keyframes flow { to { stroke-dashoffset: -48; } }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes pump { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+  @keyframes ring {
+    0%, 100% { transform: translate(190px, 393px) rotate(-4deg); }
+    50% { transform: translate(196px, 397px) rotate(4deg); }
+  }
+  @keyframes koi {
+    0% { transform: translate(500px, 436px) scale(0.2); }
+    23% { transform: translate(310px, 428px) scale(0.2); }
+    46% { transform: translate(110px, 434px) scale(0.2); }
+    50% { transform: translate(110px, 434px) scale(-0.2, 0.2); }
+    73% { transform: translate(300px, 442px) scale(-0.2, 0.2); }
+    96% { transform: translate(500px, 436px) scale(-0.2, 0.2); }
+    100% { transform: translate(500px, 436px) scale(0.2); }
+  }
   @keyframes wave { from { transform: translateX(0); } to { transform: translateX(80px); } }
   @media (prefers-reduced-motion: reduce) {
-    .air path, .flow, .rflow, .fan, .piston, .wave, .wave2 { animation: none !important; }
+    .air path, .flow, .rflow, .fan, .piston, .wave, .wave2, .koi, .ring { animation: none !important; }
   }
 `;

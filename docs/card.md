@@ -12,8 +12,9 @@ with the band, the plan and the key figures, and lets you change the target, the
 The screenshots are made from the real card with example data (`python scripts/screenshot_card.py`).
 
 **For a pond or a pool.** The card follows the [water type](configuration.md#water-type) of the planner. For a
-pool it draws a tiled swimming pool with a ladder instead of the pond, and says *pool* and *pool temperature*
-in the thermostat, the legend and the history (in Dutch *zwembad*). Everything else is the same.
+pool it draws a tiled swimming pool with a ladder and a bobbing swim ring instead of the pond with its koi, and
+says *pool* and *pool temperature* in the thermostat, the legend and the history (in Dutch *zwembad*).
+Everything else is the same.
 
 ![The card for a swimming pool](images/card-pool.png)
 
@@ -88,7 +89,7 @@ The thermostat shows a small chart of the measured pond or pool temperature of t
 
 | Element | Shows | Moves when |
 |---|---|---|
-| Pond or pool | water temperature | the water surface waves gently, always |
+| Pond or pool | water temperature | the water surface waves gently and a koi swims through the pond, or a swim ring bobs in the pool, always |
 | Pump | speed and power; green running, red fault, grey off (running follows the water flow) | – |
 | Water pipes | water in and out temperatures | dashes flow while the `flow` entity is on (see below without one) |
 | Fan | – | turns while the `fan` entity is on |
