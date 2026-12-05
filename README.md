@@ -6,13 +6,13 @@
 [![Release](https://img.shields.io/github/v/release/abroeders/pond-heatpump-price-planner)](https://github.com/abroeders/pond-heatpump-price-planner/releases)
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://www.buymeacoffee.com/abroeders)
 
-A Home Assistant integration that heats a pond with a heat pump at the lowest cost while keeping the water
-temperature stable for the fish.
+A Home Assistant integration that heats a pond or swimming pool with a heat pump at the lowest cost while keeping
+the water temperature stable (for the fish, or for a comfortable swim).
 
-It learns how fast your pond warms up and cools down, and plans every quarter hour of the next 24–36 hours:
+It learns how fast your water warms up and cools down, and plans every quarter hour of the next 24–36 hours:
 off, low power or high power. The plan uses quarter-hour electricity prices, the weather forecast and,
 optionally, your own solar power. It prefers long runs at low power, where a heat pump is most efficient,
-and it preheats before expensive periods when that pays off. Safety rules keep the pond in its band whatever
+and it preheats before expensive periods when that pays off. Safety rules keep the water in its band whatever
 happens.
 
 <p align="center">
@@ -44,7 +44,7 @@ at high power, with 1–2 starts a day and the pond within ±0.25 K.
 
 - Home Assistant 2026.3 or later: the Marketplace from 2026.11 on, HACS before that.
 - A heat pump with a `climate` entity whose setpoint Home Assistant can change.
-- Sensors for the pond temperature, the outdoor temperature and the heat pump's power.
+- Sensors for the water temperature, the outdoor temperature and the heat pump's power.
 - Recommended: a price sensor with today's and tomorrow's prices, and a weather entity.
 
 **In use with** a W'eau pond heat pump (inverter, whole-degree setpoint, controlled through its `climate`
@@ -58,8 +58,8 @@ them as described in [Configuration](https://abroeders.github.io/pond-heatpump-p
 
    [![Open your Home Assistant instance and add a repository to the Marketplace.](https://my.home-assistant.io/badges/marketplace_repositories.svg)](https://my.home-assistant.io/redirect/marketplace_repositories/)
 2. **Install.** Open *Pond/Pool Heat Pump Price Planner*, **Install** (HACS: *Download*) and restart Home Assistant.
-3. **Add the integration.** *Settings → Devices & services → Add integration → Pond Heat Pump Price
-   Planner*, then link your sensors.
+3. **Add the integration.** *Settings → Devices & services → Add integration → Pond/Pool Heat Pump
+   Price Planner*, then link your sensors.
 4. **First settings.** Set the target on the thermostat, and the band, pond volume and flow on the device page. Set the
    price options if your price sensor shows a bare exchange price.
 5. **Dry run first.** Watch the plan for a week, then turn on *Control the heat pump*.
@@ -86,7 +86,7 @@ The full documentation is on the [documentation site](https://abroeders.github.i
 
 ## Support
 
-Pond/Pool Heat Pump Price Planner is free and built in spare time. If it keeps your pond warm for less, please
+Pond/Pool Heat Pump Price Planner is free and built in spare time. If it keeps your pond or pool warm for less, please
 consider buying me a coffee: your support lets me keep developing the integration, add new features and keep
 up with every Home Assistant release. Thank you!
 
