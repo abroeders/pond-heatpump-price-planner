@@ -1,7 +1,7 @@
 # Water type: pond or swimming pool
 
 - Issue: #75
-- Status: **draft**
+- Status: **approved**
 - Date: 2026-12-05
 - Follows: `2026-11-17-entities-and-configuration.md`, `2026-11-17-repository-scaffold.md`
 
