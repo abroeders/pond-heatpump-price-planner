@@ -1,4 +1,4 @@
-"""Pond Heat Pump Price Planner: plans a pond heat pump on quarter-hour electricity prices."""
+"""Pond/Pool Heat Pump Price Planner: plans a pond heat pump on quarter-hour electricity prices."""
 
 from __future__ import annotations
 

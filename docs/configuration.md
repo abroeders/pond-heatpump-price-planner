@@ -54,7 +54,7 @@ A solar forecast sensor is read from a `forecast` list with `w` (W) per entry, o
 
 ## Options
 
-*Settings → Devices & services → Pond Heat Pump Price Planner → Configure.* The first part of the dialog:
+*Settings → Devices & services → Pond/Pool Heat Pump Price Planner → Configure.* The first part of the dialog:
 
 ![The first options of the planner](images/ha-options.png)
 
