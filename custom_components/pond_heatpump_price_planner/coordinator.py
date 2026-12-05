@@ -97,8 +97,8 @@ from .core.costs import EnergyCosts
 from .core.efficiency import (
     EFFICIENCY_DAYS,
     ConstantEfficiency,
+    LiftEfficiency,
     LinearEfficiency,
-    OutdoorEfficiency,
     combine_efficiency,
     fit_efficiency,
 )
@@ -164,7 +164,7 @@ class PlannerData:
     cop_flow: CopResult | None = None
     outlet_offset: OutletOffset | None = None
     cop_pond: CopResult | None = None
-    efficiency: OutdoorEfficiency = field(default_factory=ConstantEfficiency)
+    efficiency: LiftEfficiency = field(default_factory=ConstantEfficiency)
     efficiency_flow: LinearEfficiency | None = None
     efficiency_pond: LinearEfficiency | None = None
     loss: LossFit | None = None
@@ -421,7 +421,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             self.params,
             measured or "off",
             capacity_kwh_per_k(self.settings[SET_VOLUME]),
-            self.inputs.outdoor(),
+            self.lift(),
         )
         self.async_set_updated_data(d)
 
@@ -464,6 +464,14 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             await self.async_replan()
 
         self._replan_handle = async_call_later(self.hass, REPLAN_DEBOUNCE, _run)
+
+    def lift(self) -> float | None:
+        """Current water (pond sensor, else heat pump inlet) minus outdoor temperature; None when unknown."""
+        water = self.inputs.pond()
+        if water is None:
+            water = self.inputs.inlet()
+        outdoor = self.inputs.outdoor()
+        return water - outdoor if water is not None and outdoor is not None else None
 
     def _surcharge(self) -> float:
         if self.options[OPT_SURCHARGE_AUTO]:
@@ -555,9 +563,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             d.known_quarters, d.surplus = prices.known, surplus
             d.prediction_error = self.tracker.mean_abs_error()
             capacity = capacity_kwh_per_k(self.settings[SET_VOLUME])
-            d.thermal_power_w = thermal_power_w(
-                self.params, measured or "off", capacity, self.inputs.outdoor()
-            )
+            d.thermal_power_w = thermal_power_w(self.params, measured or "off", capacity, self.lift())
             d.heat_loss_w_per_k = heat_loss_w_per_k(self.params, bool(self.settings[SET_COVER]), capacity)
             d.updated = now
             self.async_set_updated_data(d)
@@ -606,7 +612,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                 self.params, bool(self.settings[SET_COVER]), capacity
             )
             self.data.thermal_power_w = thermal_power_w(
-                self.params, self.data.measured_mode or "off", capacity, self.inputs.outdoor()
+                self.params, self.data.measured_mode or "off", capacity, self.lift()
             )
         self.async_set_updated_data(self.data)
 

@@ -101,6 +101,24 @@ def test_bucket_roundtrip():
     assert b.outdoor == 5 and b.hours == 0.5
 
 
+def test_bucket_lift_from_water_minus_outdoor_pond_preferred_over_inlet():
+    acc = FlowAccumulator(settle_s=0)
+    acc.update(0, power=500, t_in=12, t_out=14, outdoor=5)
+    acc.update(1800, pond=13)
+    acc.update(3600, power=0)
+    (b,) = acc.close_hour(3600)
+    assert b.lift_s == 3600 and b.lift == pytest.approx((7 * 1800 + 8 * 1800) / 3600)
+    assert CopBucket.from_list(b.to_list()) == b
+
+
+def test_old_bucket_lift_falls_back_to_pond_minus_outdoor_and_loads_without_lift():
+    row = [3600, 1800, 0.5, 0.2, 400 * 1800, 5 * 1800, 1800, 0, 0, 14 * 1800, 1800, 0, 0, 0]
+    b = CopBucket.from_list(row)
+    assert b.lift_s == 0 and b.lift == pytest.approx(9.0)
+    assert CopBucket.from_list(row[:5] + [0, 0] + row[7:]).lift is None  # outdoor unknown
+    assert CopBucket.from_list(row[:7]).lift is None
+
+
 def test_old_bucket_list_loads_without_sums():
     b = CopBucket.from_list([3600, 1800, 0.5, 0.2, 400 * 1800, 5 * 1800, 1800])
     assert not b.has_sums and b.out_ks == 0 and b.cal_s == 0
@@ -190,7 +208,7 @@ def test_flow_method_recovers_cop_over_two_weeks_but_not_per_day():
     now = 14 * 86400
     res = cop_flow(buckets, 3.0, now, window_days=14)
     assert res.cop == pytest.approx(5.0, rel=0.05)
-    assert res.by_outdoor["5-10"] == pytest.approx(5.0, rel=0.05)
+    assert res.by_lift["5-10"] == pytest.approx(5.0, rel=0.05)
     daily = [cop_flow(buckets, 3.0, (d + 1) * 86400, window_days=1, min_hours=1).cop for d in range(14)]
     assert max(abs(c / 5.0 - 1) for c in daily) > 0.3  # why there is no daily COP
     assert cop_flow(buckets, None, now) is None
@@ -241,13 +259,13 @@ def test_model_check():
 
 
 def test_combine_methods():
-    flow = CopResult(5.4, 400, by_outdoor={"<5": 5.0, "5-10": None}, by_power={"low": 7.0, "high": 4.6})
-    pond = CopResult(5.6, 700, by_outdoor={"<5": None, "5-10": 5.4}, by_power={"low": 6.8, "high": 5.0})
+    flow = CopResult(5.4, 400, by_lift={"<5": 5.0, "5-10": None}, by_power={"low": 7.0, "high": 4.6})
+    pond = CopResult(5.6, 700, by_lift={"<5": None, "5-10": 5.4}, by_power={"low": 6.8, "high": 5.0})
     assert combine("flow", flow, pond) is flow
     assert combine("pond", flow, pond) is pond
     avg = combine("average", flow, pond)
     assert avg.cop == pytest.approx(5.5)
-    assert avg.by_outdoor == {"<5": 5.0, "5-10": 5.4}  # the method with a value fills the gap
+    assert avg.by_lift == {"<5": 5.0, "5-10": 5.4}  # the method with a value fills the gap
     assert avg.by_power["low"] == pytest.approx(6.9) and avg.by_power["high"] == pytest.approx(4.8)
     assert combine("average", None, pond) is pond
     assert combine("average", None, None) is None
@@ -334,7 +352,7 @@ def test_backfill_fills_capacity_s_from_the_preset_of_the_samples_once():
     assert backfill_bucket_presets(buckets, quarters, "quick") == 0  # a bucket that has a value keeps it
 
 
-def test_cells_keep_bin_level_hours_and_outdoor():
+def test_cells_keep_bin_level_hours_and_lift():
     rows = [
         (30.0, 10.0, 15.0, "<5", "low", 2.0),
         (30.0, 10.0, 15.0, "<5", "low", 4.0),
@@ -344,10 +362,11 @@ def test_cells_keep_bin_level_hours_and_outdoor():
     r = _summarize(rows, 1.0)
     assert r.by_cell[("<5", "low")] == pytest.approx(3.0)
     assert r.hours_by_cell[("<5", "low")] == 30.0
-    assert r.outdoor_by_cell[("<5", "low")] == pytest.approx(3.0)
+    assert r.lift_by_cell[("<5", "low")] == pytest.approx(3.0)
     assert r.by_cell[("<5", "high")] is None  # under MIN_CELL_HOURS
-    assert r.by_cell[("5-10", "low")] == pytest.approx(4.0) and r.outdoor_by_cell[("5-10", "low")] is None
-    assert r.by_outdoor["<5"] is not None  # existing keys unchanged
+    assert r.raw_by_cell[("<5", "high")] == pytest.approx(2.0)  # the COP of any cell with electricity
+    assert r.by_cell[("5-10", "low")] == pytest.approx(4.0) and r.lift_by_cell[("5-10", "low")] is None
+    assert r.by_lift["<5"] is not None  # existing keys unchanged
 
 
 def test_combine_keeps_cells_of_both():
@@ -356,4 +375,5 @@ def test_combine_keeps_cells_of_both():
     c = combine("average", a, b)
     assert c.by_cell[("<5", "low")] == pytest.approx(3.5)
     assert c.hours_by_cell[("<5", "low")] == 20.0
-    assert c.outdoor_by_cell[("<5", "low")] == pytest.approx(3.0)
+    assert c.lift_by_cell[("<5", "low")] == pytest.approx(3.0)
+    assert c.raw_by_cell[("<5", "low")] == pytest.approx(3.5)

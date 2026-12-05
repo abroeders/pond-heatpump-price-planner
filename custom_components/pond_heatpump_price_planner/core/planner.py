@@ -108,11 +108,11 @@ class DynamicProgrammingPlanner:
         hi = request.ceiling - request.margin
         k = p.k(request.cover)
         base_rates = np.array([p.rate(m) for m in MODES])
-        factors = np.array([p.efficiency.factor(float(t)) for t in outdoor])
-        rates = factors[:, None] * base_rates[None, :]  # rates[t, m]
+        factors = np.array([[p.efficiency.factor(float(temp - t_out)) for temp in grid] for t_out in outdoor])
+        rates = factors[:, None, :] * base_rates[None, :, None]  # rates[t, m, i] at grid temperature i
 
         # value of heat at the horizon: what it would cost to deliver in low mode at the mean price
-        # and the mean outdoor efficiency of the horizon
+        # and the mean lift efficiency of the horizon
         low_rate = base_rates[1] * float(np.mean(factors))
         heat_value = float(np.mean(request.costs.price[:n])) * p.power["low"] / max(low_rate, 1e-6)
         # heat above the band is worth nothing there, so the plan does not fill up to the ceiling at the end
