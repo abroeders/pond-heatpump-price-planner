@@ -87,7 +87,7 @@ export class PondHeatpumpPlannerCard extends LitElement {
   }
 
   private get t(): Localizer {
-    return localizer(this.language);
+    return localizer(this.language, this._vm?.waterType);
   }
 
   private call(domain: string, service: string, data: Record<string, unknown>) {

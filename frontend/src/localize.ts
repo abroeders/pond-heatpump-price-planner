@@ -180,18 +180,45 @@ const NL: Record<string, string> = {
   language_nl: "Nederlands",
 };
 
+// Texts of a pool; every other text is the same for both water types.
+const EN_POOL: Record<string, string> = {
+  pond: "pool",
+  legend_pond: "pool temperature (predicted)",
+  legend_measured: "pool temperature (measured)",
+  history_24h: "pool temperature, last 24 hours",
+  reason_no_pond_temperature: "waiting for the pool temperature",
+};
+
+const NL_POOL: Record<string, string> = {
+  pond: "zwembad",
+  legend_pond: "zwembadtemperatuur (voorspeld)",
+  legend_measured: "zwembadtemperatuur (gemeten)",
+  history_24h: "zwembadtemperatuur, afgelopen 24 uur",
+  reason_no_pond_temperature: "wacht op de zwembadtemperatuur",
+};
+
+export type WaterType = "pond" | "pool";
+
+/** Anything but "pool" (including a missing attribute of an older integration) is a pond. */
+export function waterTypeOf(value: unknown): WaterType {
+  return value === "pool" ? "pool" : "pond";
+}
+
 export type Localizer = (key: string, args?: Record<string, string | number>) => string;
 
-export function localizer(language: string | undefined): Localizer {
-  const table = (language ?? "en").toLowerCase().startsWith("nl") ? NL : EN;
+export function localizer(language: string | undefined, waterType: WaterType = "pond"): Localizer {
+  const nl = (language ?? "en").toLowerCase().startsWith("nl");
+  const table = nl ? NL : EN;
+  const pool = waterType === "pool" ? (nl ? NL_POOL : EN_POOL) : {};
   return (key, args) => {
-    let text = table[key] ?? EN[key] ?? key;
+    let text = pool[key] ?? table[key] ?? EN[key] ?? key;
     for (const [k, v] of Object.entries(args ?? {})) text = text.replace(`{${k}}`, String(v));
     return text;
   };
 }
 
 export const LANGUAGES = { en: EN, nl: NL };
+export const POOL_TEXTS = { en: EN_POOL, nl: NL_POOL };
 
 const FIXED = ["en", "nl"];
 

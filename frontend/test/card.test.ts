@@ -42,6 +42,22 @@ describe("card", () => {
     expect(side.querySelector(".switches")).not.toBeNull();
   });
 
+  it("draws a pool with a ladder and pool texts, and a pond without the attribute", async () => {
+    const pond = await mount();
+    expect(pond.shadowRoot.querySelector(".ladder")).toBeNull();
+    expect(pond.shadowRoot.querySelector(".illustration").textContent).toContain("pond");
+    document.body.innerHTML = "";
+    const hass = fakeHass();
+    hass.states["sensor.pond_mode"].attributes.water_type = "pool";
+    const pool = await mount(hass);
+    const svg = pool.shadowRoot.querySelector(".illustration");
+    expect(svg.querySelector(".ladder")).not.toBeNull();
+    expect(svg.querySelector(".tiles")).not.toBeNull();
+    expect(svg.textContent).toContain("pool");
+    expect(svg.textContent).not.toContain("pond");
+    expect(svg.textContent).toContain("HEAT PUMP");
+  });
+
   it("marks the current cover state and draws boost_low bars in the plan", async () => {
     const attrs = { k_open: 0.012, k_cover: null, k_cover_used: 0.0072, k_cover_learned: false, cooling_open_k_day: 1.9, cooling_cover_k_day: 1.1, cover_saving: 0.41 };
     const hass = fakeHass({ "sensor.pond_cooling_coefficient": { state: "0.012", attributes: attrs, last_updated: "x" } });

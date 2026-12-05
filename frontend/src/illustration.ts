@@ -1,4 +1,4 @@
-// The heat pump illustration: pond, circulation pump, heat pump with refrigerant circuit, power cord.
+// The heat pump illustration: pond or pool, circulation pump, heat pump with refrigerant circuit, power cord.
 
 import { css, nothing, svg, type TemplateResult } from "lit";
 import type { Localizer } from "./localize";
@@ -9,6 +9,29 @@ const WAVE_BACK = `M-98 400 q20 5 40 0 ${"t40 0 ".repeat(19)}V458 H-98 Z`;
 
 function label(x: number, y: number, text: string | null, cls = "label", anchor = "start", extra = "") {
   return text === null ? nothing : svg`<text x=${x} y=${y} class=${cls} text-anchor=${anchor} style=${extra}>${text}</text>`;
+}
+
+function pond() {
+  return svg`
+    <path d="M60 380 H580 V450 Q580 460 570 460 H70 Q60 460 60 450 Z" class="tub"/>
+    <clipPath id="phpc-tub"><path d="M61 381 H579 V450 Q579 459 570 459 H70 Q61 459 61 450 Z"/></clipPath>
+    <g clip-path="url(#phpc-tub)">
+      <path class="wave" d=${WAVE_TOP}/><path class="wave2" d=${WAVE_BACK}/>
+    </g>`;
+}
+
+function pool() {
+  return svg`
+    <rect x="60" y="380" width="520" height="80" class="tub"/>
+    <clipPath id="phpc-tub"><rect x="61" y="381" width="518" height="78"/></clipPath>
+    <g clip-path="url(#phpc-tub)">
+      <path class="wave" d=${WAVE_TOP}/><path class="wave2" d=${WAVE_BACK}/>
+    </g>
+    <path d="M52 376 H588" class="tiles"/>
+    <g class="ladder">
+      <path d="M490 440 V372 Q490 362 500 362"/><path d="M504 440 V372 Q504 362 514 362"/>
+      <path d="M490 392 H504 M490 408 H504 M490 424 H504"/>
+    </g>`;
 }
 
 export function illustration(m: IllustrationModel, t: Localizer): TemplateResult {
@@ -103,11 +126,7 @@ export function illustration(m: IllustrationModel, t: Localizer): TemplateResult
     <text x="160" y="348" class="label" text-anchor="middle">${t("pump")} · ${t(m.pump)}</text>
     ${label(160, 364, m.pumpText, "small", "middle")}
 
-    <path d="M60 380 H580 V450 Q580 460 570 460 H70 Q60 460 60 450 Z" class="tub"/>
-    <clipPath id="phpc-tub"><path d="M61 381 H579 V450 Q579 459 570 459 H70 Q61 459 61 450 Z"/></clipPath>
-    <g clip-path="url(#phpc-tub)">
-      <path class="wave" d=${WAVE_TOP}/><path class="wave2" d=${WAVE_BACK}/>
-    </g>
+    ${m.waterType === "pool" ? pool() : pond()}
     <text x="320" y="438" class="label" text-anchor="middle">${t("pond")}</text>
     ${label(320, 422, m.pond, "pond-temp", "middle")}
   </svg>`;
@@ -153,6 +172,8 @@ export const illustrationStyles = css`
   .pump.fault .pump-body { fill: #ffebee; stroke: #e53935; } .pump.fault .pump-tri { fill: #e53935; }
   .pump.off .pump-body { fill: #f5f5f5; stroke: #9e9e9e; } .pump.off .pump-tri { fill: #9e9e9e; }
   .tub { fill: #e3f2fd; stroke: #64b5f6; stroke-width: 2; }
+  .tiles { fill: none; stroke: #4dd0e1; stroke-width: 8; stroke-dasharray: 11 2; }
+  .ladder path { fill: none; stroke: #b0bec5; stroke-width: 3; stroke-linecap: round; }
   .wave { fill: #90caf9; opacity: 0.8; } .wave2 { fill: #64b5f6; opacity: 0.25; }
 
   .air.on path, .water.on .flow, .refrigerant.on .rflow { animation: flow 1.2s linear infinite; }

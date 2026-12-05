@@ -2,7 +2,7 @@
 
 import { resolvePlanner } from "./entities";
 import { fixed, num, numberText, power, temperature, time, withUnit } from "./format";
-import { cardLanguage } from "./localize";
+import { cardLanguage, waterTypeOf, type WaterType } from "./localize";
 import type { CardConfig, HassEntity, HeatPumpKey, HomeAssistant, Section } from "./types";
 import { SECTIONS } from "./types";
 
@@ -10,6 +10,7 @@ export type Mode = "off" | "low" | "high" | "boost_low" | "boost";
 export type PumpState = "running" | "fault" | "off";
 
 export interface IllustrationModel {
+  waterType: WaterType;
   pond: string | null;
   waterIn: string | null;
   waterOut: string | null;
@@ -123,6 +124,8 @@ export interface CardViewModel {
   missingDevice: boolean;
   /** language of texts, dates and numbers (see cardLanguage) */
   language: string;
+  /** pond or pool; from the mode sensor, a pond when the attribute is missing */
+  waterType: WaterType;
   /** last_updated of every entity the card reads; equal signatures mean nothing to re-render */
   signature: string;
 }
@@ -191,6 +194,7 @@ export function buildViewModel(hass: HomeAssistant, config: CardConfig, now = Da
   const read = [...Object.values(p), ...Object.values(hp)];
   const signature = read.map((id) => `${id}:${state(hass, id)?.last_updated ?? "-"}`).join("|");
   const language = cardLanguage(config, state(hass, p.mode)?.attributes.language, hass.locale?.language ?? hass.language);
+  const waterType = waterTypeOf(state(hass, p.mode)?.attributes.water_type);
   const empty: CardViewModel = {
     sections,
     illustration: null,
@@ -202,6 +206,7 @@ export function buildViewModel(hass: HomeAssistant, config: CardConfig, now = Da
     model: null,
     missingDevice: !config.device_id || Object.keys(p).length === 0,
     language,
+    waterType,
     signature,
   };
   if (empty.missingDevice) return empty;
@@ -227,6 +232,7 @@ export function buildViewModel(hass: HomeAssistant, config: CardConfig, now = Da
     power(pumpPower, language),
   ].filter(Boolean);
   const illustration: IllustrationModel = {
+    waterType,
     pond: temperature(pond, language),
     waterIn: temperature(value(hass, hp.water_in), language),
     waterOut: temperature(value(hass, hp.water_out), language),

@@ -418,6 +418,29 @@ describe("localizer", () => {
     expect(localizer("en")("unknown_key")).toBe("unknown_key");
   });
 
+  it("has pool texts in both languages and keeps the pond texts", () => {
+    expect(localizer("en", "pool")("pond")).toBe("pool");
+    expect(localizer("nl", "pool")("pond")).toBe("zwembad");
+    expect(localizer("nl", "pool")("history_24h")).toBe("zwembadtemperatuur, afgelopen 24 uur");
+    expect(localizer("en", "pool")("reason_no_pond_temperature")).toBe("waiting for the pool temperature");
+    expect(localizer("en", "pool")("running")).toBe("running");
+    expect(localizer("nl", "pond")("legend_measured")).toBe("vijvertemperatuur (gemeten)");
+  });
+
+  it("reads the water type from the mode sensor and falls back to a pond", () => {
+    const config = { type: "custom:pond-heatpump-planner-card", device_id: DEVICE };
+    const withType = (water_type?: unknown) => {
+      const hass = fakeHass();
+      if (water_type !== undefined) hass.states["sensor.pond_mode"].attributes.water_type = water_type;
+      return buildViewModel(hass, config);
+    };
+    expect(withType("pool").waterType).toBe("pool");
+    expect(withType("pool").illustration!.waterType).toBe("pool");
+    expect(withType("pond").waterType).toBe("pond");
+    expect(withType().waterType).toBe("pond");
+    expect(withType("lake").illustration!.waterType).toBe("pond");
+  });
+
   it("takes the card option, then the integration's language, then the profile language", () => {
     const base = { type: "custom:pond-heatpump-planner-card" };
     expect(cardLanguage({ ...base, language: "nl" }, "en", "en")).toBe("nl");
