@@ -1097,7 +1097,7 @@ sequenceDiagram
         O->>U: settings_pool
     end
     O->>HA: save options, reload entry
-    Note over HA: names and icons follow the water type; keys, unique IDs and entity IDs stay
+    Note over HA: names and icons follow the water type, but keys, unique IDs and entity IDs stay
 ```
 
 ## 8. Lovelace card (#10)
