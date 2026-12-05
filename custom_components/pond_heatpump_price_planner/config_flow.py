@@ -1,4 +1,7 @@
-"""Config flow (links to other entities, in four steps), reconfigure flow and options flow (tuning)."""
+"""Config flow (water type, then links to other entities), reconfigure flow and options flow (tuning).
+
+The steps for the water sensors and for the tuning values exist per water type, for their texts only.
+"""
 
 from __future__ import annotations
 
@@ -63,9 +66,12 @@ from .const import (
     OPT_START_PENALTY,
     OPT_SURCHARGE,
     OPT_SURCHARGE_AUTO,
+    OPT_WATER_TYPE,
     SURPLUS_TYPES,
+    WaterType,
 )
 from .core.prices import parse_intervals
+from .water_type import TranslationKeys
 
 
 def _entity(domain: str, device_class: str | None = None) -> selector.EntitySelector:
@@ -93,13 +99,22 @@ def _number(
     return selector.NumberSelector(config)
 
 
-STEP_POND = vol.Schema(
+STEP_WATER = vol.Schema(
     {
         vol.Required(CONF_POND): _entity("sensor", "temperature"),
         vol.Required(CONF_CLIMATE): _entity("climate"),
         vol.Required(CONF_POWER): _entity("sensor", "power"),
         vol.Optional(CONF_INLET): _entity("sensor", "temperature"),
         vol.Required(CONF_OUTDOOR): _entity("sensor", "temperature"),
+    }
+)
+WATER_TYPE_SELECTOR = selector.SelectSelector(
+    selector.SelectSelectorConfig(options=[w.value for w in WaterType], translation_key=OPT_WATER_TYPE)
+)
+STEP_USER = vol.Schema(
+    {
+        vol.Required(CONF_NAME, default=DEFAULT_NAME): str,
+        vol.Required(OPT_WATER_TYPE, default=WaterType.POND.value): WATER_TYPE_SELECTOR,
     }
 )
 STEP_PRICES = vol.Schema(
@@ -129,14 +144,16 @@ STEP_COP = vol.Schema(
 
 
 class PondPlannerConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Links the planner to the pond, the heat pump and the optional price, weather, solar and COP sensors."""
+    """Links the planner to the water, the heat pump and the optional price, weather, solar and COP."""
 
     VERSION = 2
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
         self._title = DEFAULT_NAME
         self._reconfigure = False
+        self._water_type = WaterType.POND
 
     @staticmethod
     @callback
@@ -168,9 +185,7 @@ class PondPlannerConfigFlow(ConfigFlow, domain=DOMAIN):
             if not errors:
                 for key in schema.schema:  # an emptied optional field removes the link
                     self._data.pop(str(key), None)
-                self._data.update(
-                    {k: v for k, v in user_input.items() if v not in (None, "") and k != CONF_NAME}
-                )
+                self._data.update({k: v for k, v in user_input.items() if v not in (None, "")})
                 return await next_step()
         return self.async_show_form(
             step_id=step_id,
@@ -179,12 +194,25 @@ class PondPlannerConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        schema = vol.Schema({vol.Required(CONF_NAME, default=DEFAULT_NAME): str}).extend(STEP_POND.schema)
+        if user_input is None:
+            return self.async_show_form(step_id="user", data_schema=STEP_USER)
+        self._title = user_input[CONF_NAME]
+        self._water_type = WaterType(user_input[OPT_WATER_TYPE])
+        if self._water_type is WaterType.POOL:
+            return await self.async_step_water_pool()
+        return await self.async_step_water_pond()
+
+    async def async_step_water_pond(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._water("water_pond", user_input)
+
+    async def async_step_water_pool(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._water("water_pool", user_input)
+
+    async def _water(self, step_id: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
         if user_input is not None:
             await self.async_set_unique_id(user_input[CONF_CLIMATE])
             self._abort_if_unique_id_configured()
-            self._title = user_input[CONF_NAME]
-        return await self._step("user", schema, user_input, self.async_step_prices)
+        return await self._step(step_id, STEP_WATER, user_input, self.async_step_prices)
 
     async def async_step_prices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._step("prices", STEP_PRICES, user_input, self.async_step_solar, self._check_prices)
@@ -196,15 +224,25 @@ class PondPlannerConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self._step("cop", STEP_COP, user_input, self._async_finish)
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if not self._reconfigure:
-            self._reconfigure = True
-            self._data = dict(self._get_reconfigure_entry().data)
-        return await self._step("reconfigure", STEP_POND, user_input, self.async_step_prices)
+        entry = self._get_reconfigure_entry()
+        self._reconfigure = True
+        self._data = dict(entry.data)
+        self._water_type = WaterType(entry.options.get(OPT_WATER_TYPE, WaterType.POND))
+        if self._water_type is WaterType.POOL:
+            return await self.async_step_reconfigure_pool()
+        return await self.async_step_reconfigure_pond()
+
+    async def async_step_reconfigure_pond(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._step("reconfigure_pond", STEP_WATER, user_input, self.async_step_prices)
+
+    async def async_step_reconfigure_pool(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._step("reconfigure_pool", STEP_WATER, user_input, self.async_step_prices)
 
     async def _async_finish(self) -> ConfigFlowResult:
         if self._reconfigure:
             return self.async_update_reload_and_abort(self._get_reconfigure_entry(), data=self._data)
-        return self.async_create_entry(title=self._title, data=self._data, options=dict(DEFAULT_OPTIONS))
+        options = {**DEFAULT_OPTIONS, OPT_WATER_TYPE: self._water_type.value}
+        return self.async_create_entry(title=self._title, data=self._data, options=options)
 
 
 OPTIONS_SCHEMA = vol.Schema(
@@ -245,40 +283,70 @@ OPTIONS_SCHEMA = vol.Schema(
 )
 
 
-def options_schema(presets: list[str]) -> vol.Schema:
-    """The options form; the preset fields only when the heat pump has presets."""
+def options_schema(presets: list[str], water_type: str = WaterType.POND) -> vol.Schema:
+    """The settings form; the preset fields only when the heat pump has presets."""
+    schema = OPTIONS_SCHEMA
+    if water_type == WaterType.POOL:
+        inlet = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=list(COP_INLETS), translation_key=TranslationKeys(water_type).key(OPT_COP_INLET)
+            )
+        )
+        schema = schema.extend({vol.Required(OPT_COP_INLET): inlet})
     if not presets:
-        return OPTIONS_SCHEMA
+        return schema
     choice = selector.SelectSelector(
         selector.SelectSelectorConfig(options=presets, mode=selector.SelectSelectorMode.DROPDOWN)
     )
-    return OPTIONS_SCHEMA.extend(
+    return schema.extend(
         {vol.Optional(OPT_PRESET_EFFICIENT): choice, vol.Optional(OPT_PRESET_CAPACITY): choice}
     )
 
 
 class PondPlannerOptionsFlow(OptionsFlow):
-    """All tuning values in one form; saving reloads the entry."""
+    """The water type first, then all tuning values in one form; saving reloads the entry."""
+
+    def __init__(self) -> None:
+        self._water_type = WaterType.POND
 
     def _presets(self) -> list[str]:
         state = self.hass.states.get(self.config_entry.data.get(CONF_CLIMATE, ""))
         return [str(p) for p in (state.attributes.get(ATTR_PRESET_MODES) or [])] if state else []
 
+    def _current(self) -> dict[str, Any]:
+        return {**DEFAULT_OPTIONS, **self.config_entry.options}
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        schema = options_schema(self._presets())
         if user_input is not None:
-            errors = {}
-            efficient, capacity = user_input.get(OPT_PRESET_EFFICIENT), user_input.get(OPT_PRESET_CAPACITY)
-            if bool(efficient) != bool(capacity) or (efficient and efficient == capacity):
-                errors[OPT_PRESET_CAPACITY] = "presets_incomplete"
-            if not errors:
-                return self.async_create_entry(data=user_input)
-            return self.async_show_form(
-                step_id="init",
-                data_schema=self.add_suggested_values_to_schema(schema, user_input),
-                errors=errors,
-            )
-        current = {**DEFAULT_OPTIONS, **self.config_entry.options}
+            self._water_type = WaterType(user_input[OPT_WATER_TYPE])
+            if self._water_type is WaterType.POOL:
+                return await self.async_step_settings_pool()
+            return await self.async_step_settings_pond()
+        schema = vol.Schema({vol.Required(OPT_WATER_TYPE): WATER_TYPE_SELECTOR})
         return self.async_show_form(
-            step_id="init", data_schema=self.add_suggested_values_to_schema(schema, current)
+            step_id="init", data_schema=self.add_suggested_values_to_schema(schema, self._current())
+        )
+
+    async def async_step_settings_pond(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._settings("settings_pond", user_input)
+
+    async def async_step_settings_pool(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._settings("settings_pool", user_input)
+
+    async def _settings(self, step_id: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
+        schema = options_schema(self._presets(), self._water_type)
+        if user_input is None:
+            return self.async_show_form(
+                step_id=step_id, data_schema=self.add_suggested_values_to_schema(schema, self._current())
+            )
+        errors = {}
+        efficient, capacity = user_input.get(OPT_PRESET_EFFICIENT), user_input.get(OPT_PRESET_CAPACITY)
+        if bool(efficient) != bool(capacity) or (efficient and efficient == capacity):
+            errors[OPT_PRESET_CAPACITY] = "presets_incomplete"
+        if not errors:
+            return self.async_create_entry(data={**user_input, OPT_WATER_TYPE: self._water_type.value})
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(schema, user_input),
+            errors=errors,
         )

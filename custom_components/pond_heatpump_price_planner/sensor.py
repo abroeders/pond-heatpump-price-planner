@@ -20,7 +20,7 @@ from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfPower, UnitO
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import OPT_COP_INLET, OPT_LANGUAGE, SET_COP_METHOD, SET_COVER, SET_FLOW
+from .const import OPT_COP_INLET, OPT_LANGUAGE, OPT_WATER_TYPE, SET_COP_METHOD, SET_COVER, SET_FLOW
 from .coordinator import PlannerCoordinator, PlannerData
 from .core.cop import CopResult
 from .core.efficiency import T_REF, LinearEfficiency
@@ -190,6 +190,7 @@ SENSORS: tuple[PlannerSensorDescription, ...] = (
             "price_status": _d(c).price_status,
             "price_status_text": c.texts.attribute_text("mode", "price_status", _d(c).price_status),
             "language": c.options[OPT_LANGUAGE],
+            "water_type": c.options[OPT_WATER_TYPE],
             "horizon_end": _ts(_d(c).plan.start + len(_d(c).plan.modes) * 900) if _d(c).plan else None,
             "plan": _plan_list(c),
             "pond_history": _pond_history(c),

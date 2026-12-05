@@ -254,6 +254,51 @@ async def test_changing_the_language_renames_without_new_entity_ids(hass: HomeAs
     assert mode.attributes["friendly_name"] == "Pond Stand"
 
 
+async def test_changing_the_water_type_renames_without_new_ids(hass: HomeAssistant, pond_states) -> None:
+    from homeassistant.helpers import entity_registry as er
+
+    entry = await setup_in(hass, "en", "en")
+    registry = er.async_get(hass)
+    keys = ("mode", "thermostat", "predicted_temperature", "cop_pond", "pond_volume", "cop_method")
+    domains = {"mode": "sensor", "thermostat": "climate", "predicted_temperature": "sensor"}
+    domains |= {"cop_pond": "sensor", "pond_volume": "number", "cop_method": "select"}
+    before = {k: state(hass, domains[k], k).entity_id for k in keys}
+    unique_ids = {e.unique_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
+    assert state(hass, "number", "pond_volume").attributes["friendly_name"] == "Pond Pond volume"
+
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "water_type": "pool"})
+    await hass.async_block_till_done()  # the update listener reloads the entry
+
+    assert {k: state(hass, domains[k], k).entity_id for k in keys} == before
+    assert unique_ids == {e.unique_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
+    assert state(hass, "number", "pond_volume").attributes["friendly_name"] == "Pond Pool volume"
+    assert state(hass, "sensor", "cop_pond").attributes["friendly_name"] == "Pond COP pool method"
+    mode = state(hass, "sensor", "mode")
+    assert mode.attributes["water_type"] == "pool"
+    assert registry.async_get(mode.entity_id).translation_key == "mode_pool"
+    assert registry.async_get(before["pond_volume"]).translation_key == "pool_volume"
+
+
+async def test_entry_of_minor_version_1_is_migrated_to_a_pond(hass: HomeAssistant, pond_states) -> None:
+    options = {k: v for k, v in DEFAULT_OPTIONS.items() if k != "water_type"}
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Pond",
+        unique_id=CLIMATE,
+        data=LINKS,
+        options=options,
+        version=2,
+        minor_version=1,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.version == 2 and entry.minor_version == 2
+    assert entry.options == {**options, "water_type": "pond"}
+    assert entry.data == LINKS
+
+
 async def test_entry_without_language_option_is_automatic(hass: HomeAssistant, pond_states) -> None:
     options = {k: v for k, v in DEFAULT_OPTIONS.items() if k != "language"}
     entry = MockConfigEntry(
