@@ -8,6 +8,7 @@ from core.cop import (
     CopResult,
     FlowAccumulator,
     LossFit,
+    _summarize,
     backfill_bucket_presets,
     capacity_kwh_per_k,
     combine,
@@ -331,3 +332,28 @@ def test_backfill_fills_capacity_s_from_the_preset_of_the_samples_once():
     assert buckets[0].capacity_s == pytest.approx(1800 * 3 / 4)
     assert buckets[1].capacity_s == 0 and buckets[2].capacity_s == 0 and buckets[3].capacity_s == 0
     assert backfill_bucket_presets(buckets, quarters, "quick") == 0  # a bucket that has a value keeps it
+
+
+def test_cells_keep_bin_level_hours_and_outdoor():
+    rows = [
+        (30.0, 10.0, 15.0, "<5", "low", 2.0),
+        (30.0, 10.0, 15.0, "<5", "low", 4.0),
+        (20.0, 10.0, 6.0, "<5", "high", 3.0),
+        (40.0, 10.0, 20.0, "5-10", "low", None),
+    ]
+    r = _summarize(rows, 1.0)
+    assert r.by_cell[("<5", "low")] == pytest.approx(3.0)
+    assert r.hours_by_cell[("<5", "low")] == 30.0
+    assert r.outdoor_by_cell[("<5", "low")] == pytest.approx(3.0)
+    assert r.by_cell[("<5", "high")] is None  # under MIN_CELL_HOURS
+    assert r.by_cell[("5-10", "low")] == pytest.approx(4.0) and r.outdoor_by_cell[("5-10", "low")] is None
+    assert r.by_outdoor["<5"] is not None  # existing keys unchanged
+
+
+def test_combine_keeps_cells_of_both():
+    a = _summarize([(30.0, 10.0, 15.0, "<5", "low", 2.0)], 1.0)
+    b = _summarize([(40.0, 10.0, 20.0, "<5", "low", 4.0)], 1.0)
+    c = combine("average", a, b)
+    assert c.by_cell[("<5", "low")] == pytest.approx(3.5)
+    assert c.hours_by_cell[("<5", "low")] == 20.0
+    assert c.outdoor_by_cell[("<5", "low")] == pytest.approx(3.0)

@@ -88,7 +88,7 @@ See [COP, heat loss and thermal power](cop.md) for the formulas.
 
 | Key | Unit | Meaning | Attributes |
 |---|---|---|---|
-| `cop` | – | COP by the chosen method over the COP window | `by_outdoor`, `by_power`, `hours`, `hours_by_outdoor`, `hours_by_power`, `window_days`, `method` |
+| `cop` | – | COP by the chosen method over the COP window | `by_outdoor`, `by_power`, `hours`, `hours_by_outdoor`, `hours_by_power`, `window_days`, `method`, and the outdoor attributes below |
 | `cop_flow` | – | COP by the flow method | as above, `flow`, `inlet`, `outlet_offset`, `offset_source` (`learned`, `manual`, `none`), `calibration_hours`, `calibrating` (see [COP](cop.md#calibrating-whole-degree-sensors)) |
 | `cop_pond` | – | COP by the pond method | as above, `loss_a_w`, `loss_b_w_per_k` |
 | `heat_loss` | W/K | heat lost per kelvin pond–outdoor difference (model) | `loss_a_w`, `loss_b_w_per_k`, `cover` |
@@ -101,15 +101,27 @@ A COP is unknown until there are at least 24 counted hours in the window, and a 
 value below 24 hours. The pond values need `pond_volume`; the flow COP needs `flow` and the water outlet
 link.
 
+**Outdoor attributes** (COP sensor `cop` only, also before a COP is known; see [Outdoor dependence](cop.md#outdoor-dependence)). They describe
+the correction of the heating rate that is in use, which comes from the configured COP method.
+
+| Attribute | Meaning |
+|---|---|
+| `outdoor_slope` | slope of the heating rate in %/K; empty without a fit |
+| `outdoor_factor` | factor *f* at the current outdoor temperature; empty when the outdoor temperature is unknown |
+| `outdoor_reference` | reference temperature (10 °C): the heating rates are the rates at this temperature |
+| `outdoor_range` | `[low, high]` outdoor temperatures between which *f* changes; empty without a fit |
+| `outdoor_fit_hours` | hours in the cells the fit is made from; empty without a fit |
+| `outdoor_cells` | COP per cell `"<bin>/<level>"` with `cop`, `hours` and the mean `outdoor` temperature, for cells with hours; not recorded in the history |
+
 ## Diagnostics
 
 | Key | Unit | Meaning | Attributes |
 |---|---|---|---|
 | `cooling_coefficient` | 1/h | cooling of the pond to the outdoor air, for the current cover state | `k_open`, `k_cover` (empty until learned), `k_cover_used`, `k_cover_learned`, `cooling_open_k_day`, `cooling_cover_k_day`, `cover_saving` (see below) |
-| `heating_rate_low` | K/h | how fast low power warms the pond | `gain`, `power_kw` |
-| `heating_rate_high` | K/h | the same for high power | `gain`, `power_kw` |
-| `heating_rate_boost` | K/h | the same for boost; only with [presets](configuration.md#boost-capacity-preset) | `gain`, `power_kw` |
-| `heating_rate_boost_low` | K/h | the same for boost low; only with [presets](configuration.md#boost-capacity-preset) | `gain`, `power_kw` |
+| `heating_rate_low` | K/h | how fast low power warms the pond, at 10 °C outdoor | `gain`, `power_kw`, `rate_now` |
+| `heating_rate_high` | K/h | the same for high power | `gain`, `power_kw`, `rate_now` |
+| `heating_rate_boost` | K/h | the same for boost; only with [presets](configuration.md#boost-capacity-preset) | `gain`, `power_kw`, `rate_now` |
+| `heating_rate_boost_low` | K/h | the same for boost low; only with [presets](configuration.md#boost-capacity-preset) | `gain`, `power_kw`, `rate_now` |
 | `prediction_error` | K | mean absolute error of the 4-hour prediction over the last 24 h | `checked` |
 | `model_status` | timestamp | when the model was last learned | `reports`, `model_check`, `samples`, `links` (the linked entities; the card uses them as defaults) |
 | `surcharge` | €/kWh | the surcharge on expensive quarters in use | `auto`, `costs` per candidate, `days`, `reason`, `at` |

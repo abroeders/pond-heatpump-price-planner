@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
+from .efficiency import ConstantEfficiency, OutdoorEfficiency
 from .model import BOOST_GAIN_RATIO, BOOST_LOW_GAIN_RATIO, ModeClassifier, ModelParams
 from .samples import Sample
 
@@ -43,6 +44,7 @@ class Hour:
     # power and pond-outdoor difference averaged over the same window as the slope
     w: dict[str, float] = field(default_factory=dict)  # per mode
     w_delta: float = 0.0
+    w_outdoor: float = 0.0
 
     @property
     def is_night(self) -> bool:
@@ -81,6 +83,7 @@ def hourly(samples: Sequence[Sample], tz: str, classifier: ModeClassifier) -> li
         h.slope = (window[-1][0].pond - window[0][0].pond) / 4.0
         h.w = {mode: sum(x.p[mode] * w for x, w in window) for mode in FITTED_MODES}
         h.w_delta = sum((x.pond - x.outdoor) * w for x, w in window)
+        h.w_outdoor = sum(x.outdoor * w for x, w in window)
     return [hours[t] for t in sorted(hours)]
 
 
@@ -105,6 +108,7 @@ class LearningContext:
     tz: str = "UTC"
     classifier: ModeClassifier = field(default_factory=ModeClassifier)
     cover: bool = False
+    efficiency: OutdoorEfficiency = field(default_factory=ConstantEfficiency)
     _hours: list[Hour] | None = field(default=None, init=False, repr=False)
 
     def hours(self) -> list[Hour]:
@@ -154,7 +158,7 @@ class SlowFit:
             report.reason = f"not enough hours ({len(rows)} < {self.min_hours})"
             return params, report
 
-        fit = self._least_squares(params, rows)
+        fit = self._least_squares(params, rows, ctx)
         report.new = fit
         for name, value in fit.items():
             if not _within(value, _bounds_for(name)):
@@ -184,14 +188,15 @@ class SlowFit:
     def _blend(self, old: float, fitted: float) -> float:
         return (1 - self.blend) * old + self.blend * fitted
 
-    def _least_squares(self, params: ModelParams, rows: list[Hour]) -> dict[str, float]:
+    def _least_squares(self, params: ModelParams, rows: list[Hour], ctx: LearningContext) -> dict[str, float]:
         y = np.array([h.slope for h in rows])
         delta = np.array([h.w_delta for h in rows])
         cover = np.array([h.cover for h in rows], dtype=float)
+        factor = np.array([ctx.efficiency.factor(h.w_outdoor) for h in rows])
 
         cols, names = [], []
         for mode in FITTED_MODES:
-            p = np.array([h.w[mode] for h in rows])
+            p = np.array([h.w[mode] for h in rows]) * factor
             if int((p > 0.05).sum()) >= self.min_mode_hours:
                 cols.append(p)
                 names.append(f"gain_{mode}")
@@ -240,7 +245,10 @@ class CoolingFit:
 
         gain = params.gain
         delta = np.array([h.w_delta for h in rows])
-        heat = [sum(gain[mode] * h.w[mode] for mode in FITTED_MODES) for h in rows]
+        heat = [
+            sum(gain[mode] * h.w[mode] for mode in FITTED_MODES) * ctx.efficiency.factor(h.w_outdoor)
+            for h in rows
+        ]
         y = np.array([h.slope - q - params.offset for h, q in zip(rows, heat, strict=True)])
         w = 0.5 ** (np.array([(ctx.now - h.t) / 86400 for h in rows]) / self.half_life_days)
         if float((w * delta).sum() / w.sum()) < self.min_delta:
