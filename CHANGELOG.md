@@ -7,6 +7,16 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+
+- Water type: choose between a pond and a swimming pool in the first setup step, and change it later in the
+  options. Dialogs, entity names, state texts, icons and the card (pool illustration) follow the choice;
+  entity IDs, the learned model and the planning stay the same. Existing installations become a pond (#75).
+
+### Changed
+
+- The integration is now called *Pond/Pool Heat Pump Price Planner* (#74).
+
 ## [2026.12.0] - 2026-12-02
 
 ### Added
