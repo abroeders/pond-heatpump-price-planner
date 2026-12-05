@@ -16,6 +16,7 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ### Changed
 
 - The integration is now called *Pond/Pool Heat Pump Price Planner* (#74).
+- New integration icon for both ponds and pools: a thermometer in the water instead of the koi (#75).
 
 ## [2026.12.0] - 2026-12-02
 
