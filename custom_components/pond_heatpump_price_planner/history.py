@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from homeassistant.components.recorder import get_instance, history
 from homeassistant.core import HomeAssistant, State
 
 from .core.seeding import SeedEntities, Series, backfill_presets, needs_seed, seed
@@ -29,8 +30,6 @@ class RecorderHistory:
         self.hass = hass
 
     def series(self, entity_ids: Sequence[str], start: float, end: float) -> Series:
-        from homeassistant.components.recorder import history
-
         states = history.get_significant_states(
             self.hass,
             datetime.fromtimestamp(start, UTC),
@@ -47,8 +46,6 @@ class RecorderHistory:
         }
 
     def attribute(self, entity_id: str, attribute: str, start: float, end: float) -> list[tuple[float, Any]]:
-        from homeassistant.components.recorder import history
-
         states = history.state_changes_during_period(
             self.hass,
             datetime.fromtimestamp(start, UTC),
@@ -72,8 +69,6 @@ async def async_seed_store(
     if not needs_seed(store.samples):
         return 0
     try:
-        from homeassistant.components.recorder import get_instance
-
         result = await get_instance(hass).async_add_executor_job(
             seed, store.samples, RecorderHistory(hass), entities, now
         )
@@ -91,8 +86,6 @@ async def async_backfill_presets(hass: HomeAssistant, store: PlannerStore, clima
     if store.extra.get("presets_backfilled"):
         return 0
     try:
-        from homeassistant.components.recorder import get_instance
-
         filled = await get_instance(hass).async_add_executor_job(
             backfill_presets, store.samples, RecorderHistory(hass), climate, now
         )
