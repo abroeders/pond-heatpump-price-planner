@@ -31,7 +31,11 @@ happens.
   exchange price to all-in.
 - **Solar surplus**, valued at the feed-in price.
 - **Safety rules** with hysteresis, a dry-run mode, and a repair issue when the heat pump does not follow.
-- **COP** by two independent methods (water flow and the water itself), plus heat loss and thermal power.
+- **COP** by two independent methods (water flow and the water itself), plus heat loss and thermal power. The COP
+  and the heating rate follow the temperature lift ΔT (water minus outdoor temperature), shown as a table by power
+  state on the card.
+- **Pond or pool**, chosen at setup; texts, icons and the card follow the choice.
+- **Cooling with and without the cover**: a ΔT table with the modelled cooling and the saving of an insulation cover.
 - **Built-in Lovelace card** with an animated heat pump drawing, a thermostat with the band, the plan and
   the key figures; no separate download.
 - **Everything in the UI**, in English and Dutch; the planner and its card can use another language than Home

@@ -78,6 +78,11 @@ On the reference data the cooling estimate varies by about 15 % from day to day.
 cooling by 30–50 % is therefore clear within 3–5 days. The *Insulation cover* switch makes the switch-over
 immediate.
 
+**Cooling by ΔT.** The pond cools by $24 \cdot (k \cdot \Delta T - \text{offset})$ K/day, so what an insulation
+cover saves depends on ΔT. The card shows the modelled cooling per ΔT class (`<5`, `5-10`, `10-15`, `>=15` K, the
+same classes as the COP table) with and without the cover, and the saving. Nothing extra is learned: the table
+evaluates the learned $k$ values per class. The sensor attribute is `cooling_by_lift`.
+
 The slow fit divides out the lift factor: its regressor is the power times $f(\Delta T)$, so the learned
 gains are the gains at $\Delta T_{ref}$ = 5 K and the correction is not counted twice. Gains learned before
 the factor existed move to the 5 K value over a few nights.

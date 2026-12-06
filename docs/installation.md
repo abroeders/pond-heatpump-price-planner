@@ -151,7 +151,7 @@ Without solar panels, leave this step empty.
 |---|---|---|
 | Water outlet temperature | the heat pump's water outlet sensor | no COP from the flow method; the pond or pool method still works |
 | Heat pump energy | an energy counter (kWh) of the heat pump | the power sensor is integrated instead (slightly less exact) |
-| Air inlet temperature | the heat pump's air inlet sensor | the outdoor sensor is used for the COP per outdoor temperature |
+| Air inlet temperature | the heat pump's air inlet sensor | the outdoor sensor is used for the COP per temperature lift ΔT (water minus outdoor temperature) |
 
 ## 4. First settings
 
