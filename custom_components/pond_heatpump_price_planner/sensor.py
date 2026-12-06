@@ -22,9 +22,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import OPT_COP_INLET, OPT_LANGUAGE, OPT_WATER_TYPE, SET_COP_METHOD, SET_COVER, SET_FLOW
 from .coordinator import PlannerCoordinator, PlannerData
+from .core.cooling import cooling_by_lift
 from .core.cop import CopResult
 from .core.efficiency import LIFT_REF, MIN_CELL_HOURS, LinearEfficiency
-from .core.cooling import cooling_by_lift
 from .core.model import MODES, cooling_summary
 from .entity import PlannerEntity
 

@@ -87,7 +87,7 @@ The thermostat shows a small chart of the measured pond or pool temperature of t
 
 ### The drawing
 
-![heat pump illustration](design/assets/2026-11-17-heatpump-illustration.svg)
+![heat pump illustration](images/heatpump-illustration.svg)
 
 | Element | Shows | Moves when |
 |---|---|---|

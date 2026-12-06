@@ -7,6 +7,14 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2026.12.3] - 2026-12-06
+
+### Fixed
+
+- The recorder and storage modules are imported at module level, so nothing is imported in the event loop.
+- The heat pump illustration shows on the documentation site again.
+- The README, the setup tables and the how-it-works page describe the temperature lift ΔT and the cooling by ΔT.
+
 ## [2026.12.2] - 2026-12-05
 
 ### Added
@@ -289,7 +297,8 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Home Assistant 2026.3 or later.
 
-[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.2...HEAD
+[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.3...HEAD
+[2026.12.3]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.2...v2026.12.3
 [2026.12.2]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.1...v2026.12.2
 [2026.12.1]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.0...v2026.12.1
 [2026.12.0]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.11.10...v2026.12.0

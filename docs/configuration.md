@@ -22,7 +22,7 @@ entities; see [Entities](entities.md).
 | `solar_forecast` | Solar forecast sensor | no | the surplus only counts for the current quarter |
 | `outlet_temperature` | Water outlet temperature | no | no flow COP |
 | `energy` | Heat pump energy | no | electricity for the COP from the power sensor |
-| `air_inlet_temperature` | Air inlet temperature | no | the outdoor sensor is used for the COP per outdoor temperature |
+| `air_inlet_temperature` | Air inlet temperature | no | the outdoor sensor is used for the COP per temperature lift ΔT (water minus outdoor temperature) |
 | `circulation` | Circulation through the heat pump (binary sensor) | no | water is assumed to always flow when the outlet sensor is calibrated |
 
 The first setup step asks for the name and the water type; the second step is called *Pond and heat pump* or

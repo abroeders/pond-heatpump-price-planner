@@ -16,6 +16,7 @@ from homeassistant.loader import async_get_integration
 from .const import CARD_FILE, CARD_URL, DOMAIN, OPT_LANGUAGE, OPT_WATER_TYPE, WaterType
 from .coordinator import PlannerCoordinator
 from .language import PlannerTexts
+from .storage import PlannerStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,8 +88,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: PlannerConfigEntry) -> 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Delete the stored samples and model when the entry is removed."""
-    from .storage import PlannerStore
-
     await PlannerStore(hass, entry.entry_id).async_remove()
 
 
