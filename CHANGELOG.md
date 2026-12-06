@@ -13,6 +13,7 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - The recorder and storage modules are imported at module level, so nothing is imported in the event loop.
 - The heat pump illustration shows on the documentation site again.
+- The README, the setup tables and the how-it-works page describe the temperature lift ΔT and the cooling by ΔT.
 
 ## [2026.12.2] - 2026-12-05
 
