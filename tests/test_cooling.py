@@ -1,5 +1,4 @@
 import pytest
-
 from core.cooling import cooling_by_lift
 from core.model import ModelParams
 
