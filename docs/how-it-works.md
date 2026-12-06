@@ -179,7 +179,7 @@ only when it changes.
 ## 6. What it does not do
 
 - It does not turn your other automations off.
-- It does not change the heat pump's HVAC mode: it never turns the heat pump on or off. The presets are the exception: with
+- It does not change the heat pump's HVAC mode: if it is off, it stays off; the planner switches modes through the setpoint. The presets are the exception: with
   an efficient and a capacity preset configured, it switches between them, and it leaves the heat pump on the efficient
   preset when control is turned off.
 - It does not coordinate with a home battery: the effective price is taken as given.
