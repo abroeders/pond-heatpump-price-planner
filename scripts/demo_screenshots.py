@@ -37,6 +37,7 @@ NAME = "Pond/Pool Heat Pump Price Planner"
 
 # the config flow steps: the fields (label in the dialog, what to type to find the entity); the shot's name
 STEPS = (
+    ("ha-install-water.png", ()),  # step 1: name and water type, both left at their defaults
     (
         "ha-install-user.png",
         (
