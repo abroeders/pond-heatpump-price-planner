@@ -7,6 +7,15 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+
+- Without a water temperature (sensor unavailable or silent for 6 hours) the setpoint no longer follows a rising
+  inlet temperature: the heat pump keeps heating on low power, but only up to the target, and a repair issue
+  (a notification) names the missing sensor (#85).
+- The time zone is no longer built from its name on the event loop: the price and PV parsers take a ready-made
+  `tzinfo` (#83).
+- The heat loss fit is stored in the event loop instead of from the executor thread that calculates the COP (#84).
+
 ## [2026.12.3] - 2026-12-06
 
 ### Fixed

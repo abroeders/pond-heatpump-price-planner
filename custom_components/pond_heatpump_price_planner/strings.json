@@ -510,6 +510,10 @@
     "heat_pump_underpowered": {
       "title": "Heat pump stays on low power",
       "description": "{entity} has stayed on low power for two hours while the planner asked for high power. Check that the heat pump is not limited by another setting and that the high setpoint offset in the options is large enough for this heat pump."
+    },
+    "pond_sensor_missing": {
+      "title": "Water temperature sensor missing",
+      "description": "{entity} is unavailable or has not reported for 6 hours, so the planner does not know the water temperature. The heat pump keeps heating, but only up to the target temperature and without planning on price. Check the sensor, for example its battery or connection."
     }
   }
 }

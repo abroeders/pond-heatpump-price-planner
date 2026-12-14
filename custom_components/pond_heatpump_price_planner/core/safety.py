@@ -29,6 +29,7 @@ class SafetySettings:
 class Decision:
     mode: str
     reason: str
+    cap: float | None = None  # highest water temperature the setpoint may be based on (None: no cap)
 
 
 class SafetyGuard:
@@ -61,7 +62,8 @@ class SafetyGuard:
     ) -> Decision:
         s = self.settings
         if pond is None or pond_age > s.stale_after:
-            return Decision("low", NO_POND_TEMPERATURE)
+            # keep heating, but hold the target: the setpoint may not follow a rising inlet temperature
+            return Decision("low", NO_POND_TEMPERATURE, cap=target)
 
         lower = target - band
         upper = max(ceiling, target + band) if ceiling is not None else target + band

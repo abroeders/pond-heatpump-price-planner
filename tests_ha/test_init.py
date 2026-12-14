@@ -1,8 +1,17 @@
+import threading
+import time
+from unittest.mock import patch
+
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
-from custom_components.pond_heatpump_price_planner.const import DEFAULT_OPTIONS, DOMAIN
+from custom_components.pond_heatpump_price_planner.const import (
+    DEFAULT_OPTIONS,
+    DOMAIN,
+    SET_TARGET,
+    SET_VOLUME,
+)
 from custom_components.pond_heatpump_price_planner.core.cop import LossFit
 from custom_components.pond_heatpump_price_planner.storage import PlannerStore
 
@@ -527,3 +536,60 @@ async def test_cop_pond_sensor_tells_where_the_loss_fit_comes_from(hass: HomeAss
     assert attributes["loss_source"] == "none"  # no history, so no fresh and no stored fit
     assert attributes["loss_hours"] == 0 and attributes["loss_fitted_at"] is None
     assert attributes["loss_hours_needed"] == 48
+
+
+async def test_a_fresh_loss_fit_is_stored_in_the_event_loop(hass: HomeAssistant, pond_states) -> None:
+    """`_update_cop` runs in the executor; the store's save timers belong to the event loop (#84)."""
+    entry = await setup(hass)
+    coordinator = entry.runtime_data
+    coordinator.settings[SET_VOLUME] = 20.0
+    fit = LossFit(0.6, 0.2, 100, 1000.0, 24.4)
+    threads: list[int] = []
+    real = coordinator.store.set_loss_fit
+
+    def record(value: LossFit) -> None:
+        threads.append(threading.get_ident())
+        real(value)
+
+    with (
+        patch("custom_components.pond_heatpump_price_planner.coordinator.fit_loss", return_value=fit),
+        patch.object(coordinator.store, "set_loss_fit", record),
+    ):
+        await coordinator._async_update_cop(time.time())
+
+    assert threads == [threading.get_ident()]
+    assert coordinator.store.loss_fit == fit
+
+
+async def test_missing_pond_temperature_raises_a_notification_and_caps_the_setpoint(
+    hass: HomeAssistant, pond_states
+) -> None:
+    """The heat pump keeps heating up to the target, but does not follow a rising inlet (#85)."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .conftest import INLET, POND
+
+    entry = await setup(hass)
+    hass.data["_entry_id"] = entry.entry_id
+    coordinator = entry.runtime_data
+    issue_id = f"pond_sensor_missing_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+    calls = async_mock_service(hass, "climate", "set_temperature")
+    hass.states.async_set(CLIMATE, "heat", {**hass.states.get(CLIMATE).attributes, "temperature": 20})
+    switch = state(hass, "switch", "control")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch.entity_id}, blocking=True)
+    hass.states.async_set(POND, "unavailable")
+    hass.states.async_set(INLET, "30", {"device_class": "temperature", "unit_of_measurement": "°C"})
+    await coordinator.async_replan()
+    await hass.async_block_till_done()
+
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue is not None and not issue.is_fixable
+    target = coordinator.settings[SET_TARGET]
+    assert calls and calls[-1].data["temperature"] <= target + 2  # not the inlet of 30 °C plus an offset
+
+    hass.states.async_set(POND, "14.9", {"device_class": "temperature", "unit_of_measurement": "°C"})
+    await coordinator.async_replan()
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None

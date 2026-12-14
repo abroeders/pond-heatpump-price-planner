@@ -9,9 +9,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, tzinfo
 from typing import Any, Protocol
-from zoneinfo import ZoneInfo
 
 from .timeseries import Interval, close_intervals
 
@@ -47,7 +46,7 @@ def _number(value: Any) -> float | None:
 class AttributeParser(Protocol):
     """Recognises one attribute format and returns (start, end or None, value) points."""
 
-    def parse(self, attributes: Mapping[str, Any], tz: str) -> list[tuple[float, float | None, float]]: ...
+    def parse(self, attributes: Mapping[str, Any], tz: tzinfo) -> list[tuple[float, float | None, float]]: ...
 
 
 @dataclass(frozen=True)
@@ -67,7 +66,7 @@ class DictListParser:
     )
     value_keys: tuple[str, ...] = VALUE_KEYS
 
-    def parse(self, attributes: Mapping[str, Any], tz: str) -> list[tuple[float, float | None, float]]:
+    def parse(self, attributes: Mapping[str, Any], tz: tzinfo) -> list[tuple[float, float | None, float]]:
         out = []
         for key in self.keys:
             items = attributes.get(key)
@@ -90,9 +89,8 @@ class PlainListParser:
 
     keys: tuple[tuple[str, int], ...] = (("today", 0), ("tomorrow", 1))
 
-    def parse(self, attributes: Mapping[str, Any], tz: str) -> list[tuple[float, float | None, float]]:
-        zone = ZoneInfo(tz)
-        today = datetime.now(zone).date()
+    def parse(self, attributes: Mapping[str, Any], tz: tzinfo) -> list[tuple[float, float | None, float]]:
+        today = datetime.now(tz).date()
         out = []
         for key, day_offset in self.keys:
             items = attributes.get(key)
@@ -101,7 +99,7 @@ class PlainListParser:
             if len(items) not in (23, 24, 25, 92, 96, 100):
                 continue
             step = 3600 if len(items) <= 25 else 900
-            midnight = datetime.combine(today + timedelta(days=day_offset), time(0), zone).timestamp()
+            midnight = datetime.combine(today + timedelta(days=day_offset), time(0), tz).timestamp()
             for i, value in enumerate(items):
                 start = midnight + i * step
                 out.append((start, start + step, float(value)))
@@ -112,7 +110,7 @@ PARSERS: tuple[AttributeParser, ...] = (DictListParser(), PlainListParser())
 
 
 def parse_intervals(
-    attributes: Mapping[str, Any], tz: str, parsers: Sequence[AttributeParser] = PARSERS
+    attributes: Mapping[str, Any], tz: tzinfo, parsers: Sequence[AttributeParser] = PARSERS
 ) -> list[Interval]:
     """Intervals from the first parser that recognises the attributes."""
     for parser in parsers:

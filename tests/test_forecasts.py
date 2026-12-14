@@ -1,8 +1,10 @@
+from zoneinfo import ZoneInfo
+
 import pytest
 from core.forecasts import OutdoorForecast, SolarSurplus, solar_intervals, surplus_now
 from core.timeseries import Interval
 
-TZ = "Europe/Amsterdam"
+TZ = ZoneInfo("Europe/Amsterdam")
 
 
 def test_outdoor_interpolates_and_bias_fades():
