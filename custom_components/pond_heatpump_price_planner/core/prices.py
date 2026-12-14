@@ -13,6 +13,7 @@ from datetime import datetime, time, timedelta, tzinfo
 from typing import Any, Protocol
 
 from .timeseries import Interval, close_intervals
+from .values import finite_float
 
 START_KEYS = ("start", "time", "startsAt", "start_time", "from", "datetime")
 END_KEYS = ("end", "end_time", "till", "to")
@@ -21,7 +22,7 @@ VALUE_KEYS = ("value", "total", "price", "energy")
 
 def _epoch(value: Any) -> float | None:
     if isinstance(value, (int, float)):
-        return float(value)
+        return finite_float(value)
     if isinstance(value, datetime):
         return value.timestamp()
     if isinstance(value, str):
@@ -35,12 +36,7 @@ def _epoch(value: Any) -> float | None:
 def _number(value: Any) -> float | None:
     if isinstance(value, bool):
         return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
+    return finite_float(value)
 
 
 class AttributeParser(Protocol):

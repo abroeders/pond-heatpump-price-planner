@@ -254,7 +254,8 @@ classDiagram
     PlannerStore o-- "1" ModelParams
 ```
 
-Module functions: `samples.to_quarters`, `fill_presets`, `prune`, `merge` (built on `PowerIntegrator`);
+Module functions: `values.finite_float` (a sensor state as a number; `nan`, `inf` and text are None, #87),
+`samples.to_quarters`, `fill_presets`, `prune`, `merge` (built on `PowerIntegrator`);
 `learning.hourly`; `seeding.seed` and `seeding.backfill_presets` (use a `HistorySource`);
 `history.async_seed_store` and `history.async_backfill_presets` (run them in the recorder executor).
 
@@ -320,7 +321,9 @@ sequenceDiagram
     opt not done before
         Fn->>Seed: backfill_presets(samples, RecorderHistory, climate, now)
         Seed->>Hist: attribute(climate, preset_mode, first sample without preset, now)
-        Seed->>Seed: fill_presets (samples older than the history stay without a preset)
+        Seed->>Seed: fill_presets on copies (samples older than the history stay without a preset)
+        Seed-->>Fn: presets by quarter start
+        Fn->>Store: apply_presets on the stored samples in the event loop (#89)
         Fn->>Store: extra.presets_backfilled = true → delayed save
     end
 ```
@@ -643,16 +646,19 @@ sequenceDiagram
     HA->>HA: replan with f(T_i − outdoor[t]) per quarter and grid temperature
 ```
 
-The calculation above (`_update_cop`) runs in the executor and returns the fresh loss fit. Back in the event
-loop `_async_update_cop` stores it (`set_loss_fit` schedules a save, which must not happen in a worker thread, #84):
+The calculation above (`_calculate_cop`) runs in the executor. It only reads and returns a frozen `CopUpdate`
+(COP, loss, efficiency, model check and the fresh loss fit). Back in the event loop `_apply_cop` publishes it
+and stores the fit (`set_loss_fit` schedules a save, and the planner thread reads `params`: neither may be
+touched from a worker thread, #84, #88):
 
 ```mermaid
 sequenceDiagram
     participant EL as event loop
-    participant Exec as executor (_update_cop)
+    participant Exec as executor (_calculate_cop)
     participant Store as PlannerStore
-    EL->>Exec: _update_cop(now)
-    Exec-->>EL: fresh loss fit, or None
+    EL->>Exec: _calculate_cop(now)
+    Exec-->>EL: CopUpdate
+    EL->>EL: _apply_cop: data fields, params.efficiency
     opt fresh fit accepted
         EL->>Store: set_loss_fit(fresh)
     end
@@ -833,7 +839,7 @@ sequenceDiagram
     Co->>Guard: decide(plan mode, pond, ...)
     Guard-->>Co: Decision
     Co->>Ctl: async_apply(decision, inlet, pond, control, now, running)
-    Note over Ctl: decision.cap (no pond temperature): inlet and pond are clamped to the cap first (#85)
+    Note over Ctl: decision.cap (no pond temperature): inlet and pond are clamped to the cap first (#85); at or above the cap there is no start offset (#90)
     Ctl->>SP: setpoint(mode, inlet, pond, min, max, step, running)
     Note over SP: not running and a heating mode: start offset (+2)
     SP-->>Ctl: setpoint
@@ -968,6 +974,14 @@ classDiagram
         +float thermal_power_w
         +float prediction_error
     }
+    class CopUpdate {
+        <<frozen>>
+        +CopResult cop
+        +LossSelection loss_selection
+        +LiftEfficiency efficiency
+        +str model_check
+        +Optional~LossFit~ fresh_loss_fit
+    }
     class InputReader {
         +pond() float
         +outdoor() float
@@ -1008,6 +1022,7 @@ classDiagram
     class CopMethodSelect
     class RelearnButton
     PlannerCoordinator o-- PlannerData
+    PlannerCoordinator ..> CopUpdate : _calculate_cop returns, _apply_cop publishes
     PlannerCoordinator o-- InputReader
     PlannerCoordinator o-- PlannerStore
     PlannerCoordinator o-- HeatPumpController

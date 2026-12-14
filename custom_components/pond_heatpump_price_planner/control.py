@@ -81,6 +81,8 @@ class HeatPumpController:
             return None
         attrs = state.attributes
         if decision.cap is not None:  # no water temperature: never follow a reading above the cap
+            if (pond if inlet is None else inlet) >= decision.cap:
+                running = True  # at the cap: no start offset, a stopped heat pump stays stopped
             pond = min(pond, decision.cap)
             inlet = None if inlet is None else min(inlet, decision.cap)
         return self.strategy.setpoint(
