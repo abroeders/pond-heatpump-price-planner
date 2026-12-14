@@ -22,11 +22,9 @@ is the bigger risk. Instead it is held at the target, with the inlet temperature
    target temperature. The inlet temperature of a circulating pond follows the water, so the heat pump heats
    up to the target and then stops, and starts again when the water cools. The setpoint no longer follows a
    rising inlet temperature up to the heat pump's maximum. There is no price optimisation in this state.
-2. **Repair issue** `pond_sensor_missing` (warning) as soon as the fallback starts, deleted when a valid
-   temperature is back. The text names the sensor and says what the heat pump does now. The issue is fixable:
-   its repair flow is a confirmation, *Turn control off*, which switches the *Control* switch off (the same
-   path as the switch, so the heat pump goes back to its own thermostat) and clears the issue. The other
-   two repair issues stay notifications.
+2. **Repair issue** `pond_sensor_missing` (warning, not fixable: a notification only) as soon as the
+   fallback starts, deleted when a valid temperature is back. The text names the sensor and says what the heat
+   pump does now. There is no repair action: control stays as the user set it.
 
 The decision stays `low` (reason `no_pond_temperature`) however long the sensor is missing: there is no time
 limit and no switch to `off`. When the sensor returns, the normal rules apply at once (hysteresis state is
@@ -47,24 +45,20 @@ changing the rules while the sensor works.
   same path.
 - `Controller.check_pond_sensor(missing: bool)` raises and clears the repair issue like `check_following` and
   `check_power`; the coordinator calls it every quarter.
-- `repairs.py` (new platform file): `async_create_fix_flow` returns a `ConfirmRepairFlow` for this issue that
-  turns control off through the coordinator; the issue is created with `is_fixable=True`.
-- Strings and translations (en, nl) for the issue and the flow (`issues.pond_sensor_missing.fix_flow`).
+- Strings and translations (en, nl) for the issue.
 
 ## 4. Tests
 
 - Pure: the guard goes `low` with the target as cap while blind (also with an `unavailable` sensor and with a
   sensor silent longer than `stale_after`), and back to the plan, without cap, when the temperature returns.
 - Controller: the setpoint base is clamped to the cap; unchanged without a cap.
-- HA: the repair flow turns the Control switch off and clears the issue.
 - HA: sensor `unavailable` → repair issue appears; the setpoint does not follow a rising inlet above the band;
   sensor back → issue gone.
 
 ## 5. Documentation
 
 - `docs/how-it-works.md`: the safety rule for a missing water temperature (target as cap, no time limit).
-- `docs/troubleshooting.md`: the repair issue, what the heat pump does meanwhile, the *Turn control off* action.
+- `docs/troubleshooting.md`: the repair issue, what the heat pump does meanwhile.
 - `docs/entities.md`: the repair issue next to the existing ones, if they are listed there.
-- `docs/architecture.md`: class diagram (`Decision.cap`, `repairs.py`), sequence of the control step and of the
-  repair flow; the design-principles table if a pattern is added.
+- `docs/architecture.md`: class diagram (`Decision.cap`), sequence of the control step; the design-principles table if a pattern is added.
 - README safety line if it needs the caveat, CHANGELOG, and this design set to approved.
