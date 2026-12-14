@@ -607,3 +607,20 @@ async def test_a_nan_pond_temperature_counts_as_missing(hass: HomeAssistant, pon
     await hass.async_block_till_done()
     assert coordinator.data.decision.reason == "no_pond_temperature"
     assert coordinator.data.decision.mode == "low"
+
+
+async def test_the_cop_calculation_does_not_write_shared_state(hass: HomeAssistant, pond_states) -> None:
+    """`_calculate_cop` runs in the executor: it only reads. `_apply_cop` publishes it in the loop (#88)."""
+    entry = await setup(hass)
+    coordinator = entry.runtime_data
+    coordinator.settings[SET_VOLUME] = 20.0
+    before = (coordinator.data.cop, coordinator.data.loss_selection, coordinator.data.model_check)
+    efficiency = coordinator.params.efficiency
+
+    update = await hass.async_add_executor_job(coordinator._calculate_cop, time.time())
+
+    assert (coordinator.data.cop, coordinator.data.loss_selection, coordinator.data.model_check) == before
+    assert coordinator.params.efficiency is efficiency
+    coordinator._apply_cop(update)
+    assert coordinator.data.loss_selection is update.loss_selection
+    assert coordinator.params.efficiency is update.efficiency
