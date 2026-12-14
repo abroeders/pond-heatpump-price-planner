@@ -22,6 +22,8 @@ is the bigger risk. Instead it is held at the target, with the inlet temperature
    target temperature. The inlet temperature of a circulating pond follows the water, so the heat pump heats
    up to the target and then stops, and starts again when the water cools. The setpoint no longer follows a
    rising inlet temperature up to the heat pump's maximum. There is no price optimisation in this state.
+   At or above the cap a stopped heat pump gets no start offset (#90), so it stays off instead of starting on
+   target + 2; an inlet change is applied without a pond reading too (`_async_reapply`).
 2. **Repair issue** `pond_sensor_missing` (warning, not fixable: a notification only) as soon as the
    fallback starts, deleted when a valid temperature is back. The text names the sensor and says what the heat
    pump does now. There is no repair action: control stays as the user set it.

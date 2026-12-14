@@ -839,7 +839,7 @@ sequenceDiagram
     Co->>Guard: decide(plan mode, pond, ...)
     Guard-->>Co: Decision
     Co->>Ctl: async_apply(decision, inlet, pond, control, now, running)
-    Note over Ctl: decision.cap (no pond temperature): inlet and pond are clamped to the cap first (#85)
+    Note over Ctl: decision.cap (no pond temperature): inlet and pond are clamped to the cap first (#85); at or above the cap there is no start offset (#90)
     Ctl->>SP: setpoint(mode, inlet, pond, min, max, step, running)
     Note over SP: not running and a heating mode: start offset (+2)
     SP-->>Ctl: setpoint

@@ -178,7 +178,8 @@ only when it changes.
 - **Without a water temperature** (the sensor is unavailable, or has not reported for 6 hours) the planner
   keeps the heat pump on low power, but never lets the setpoint follow a reading above the target. The heat
   pump then heats up to the target and stops, with the inlet temperature as its thermostat, instead of heating
-  on to its own maximum. There is no planning on price in this state, and there is no time limit: a pond
+  on to its own maximum. A stopped heat pump gets no start offset while the inlet is at or above the target, so it
+  stays off until the water has cooled below the target. There is no planning on price in this state, and there is no time limit: a pond
   cools quickly in winter, so switching off would be the bigger risk. A repair issue (a notification) tells
   you which sensor is missing; it disappears when the temperature is back, and the normal rules apply again at
   once. If the water circulation stops, the inlet temperature no longer follows the water: fix the sensor soon.

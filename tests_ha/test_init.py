@@ -624,3 +624,32 @@ async def test_the_cop_calculation_does_not_write_shared_state(hass: HomeAssista
     coordinator._apply_cop(update)
     assert coordinator.data.loss_selection is update.loss_selection
     assert coordinator.params.efficiency is update.efficiency
+
+
+async def test_without_a_pond_temperature_a_stopped_heat_pump_stays_stopped_above_the_target(
+    hass: HomeAssistant, pond_states
+) -> None:
+    """At or above the cap there is no start offset, and an inlet change is applied without a pond (#90)."""
+    from .conftest import INLET, POND, POWER
+
+    entry = await setup(hass)
+    hass.data["_entry_id"] = entry.entry_id
+    coordinator = entry.runtime_data
+    target = coordinator.settings[SET_TARGET]
+    calls = async_mock_service(hass, "climate", "set_temperature")
+    hass.states.async_set(CLIMATE, "heat", {**hass.states.get(CLIMATE).attributes, "temperature": 30})
+    hass.states.async_set(POWER, "0", {"device_class": "power", "unit_of_measurement": "W"})  # heat pump off
+    switch = state(hass, "switch", "control")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch.entity_id}, blocking=True)
+    hass.states.async_set(POND, "unavailable")
+    temperature = {"device_class": "temperature", "unit_of_measurement": "°C"}
+    hass.states.async_set(INLET, str(target + 1), temperature)
+    await coordinator.async_replan()
+    await hass.async_block_till_done()
+    assert calls and calls[-1].data["temperature"] <= target  # not target + 2: the pump must not start
+
+    # the inlet cools below the target: the setpoint follows at once, although there is no pond reading
+    count = len(calls)
+    hass.states.async_set(INLET, str(target - 3), temperature)
+    await hass.async_block_till_done()
+    assert len(calls) > count and calls[-1].data["temperature"] > target - 3

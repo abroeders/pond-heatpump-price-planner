@@ -606,12 +606,13 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         """The inlet temperature changed: the setpoint for the same decision may change too."""
         async with self._lock:
             pond = self.inputs.pond()
-            if self.data.decision is None or pond is None:
-                return
+            decision = self.data.decision
+            if decision is None or (pond is None and decision.cap is None):
+                return  # without a pond reading only the capped fallback follows the inlet (#85, #90)
             self.data.applied = await self.controller.async_apply(
-                self.data.decision,
+                decision,
                 self._setpoint_base(time.time()),
-                pond,
+                pond if pond is not None else self.target,
                 bool(self.settings[SET_CONTROL]),
                 time.time(),
                 self._started,
