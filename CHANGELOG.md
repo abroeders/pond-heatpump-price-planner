@@ -9,8 +9,8 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Changed
 
-- Installation docs: the integration is in the default Marketplace and HACS catalog, so it is found by searching;
-  adding the repository by link or as a custom repository is now the fallback.
+- Installation docs: the integration is in the default Marketplace and HACS catalog, so it is found by
+  searching; adding the repository by link or as a custom repository is no longer described.
 
 ## [2026.12.5] - 2026-12-14
 
