@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import partial
 from typing import Any
@@ -116,6 +116,7 @@ from .core.seeding import SeedEntities
 from .core.setpoint import FilteredBase, OffsetSetpoint
 from .core.tracking import PredictionTracker
 from .core.tuning import TuningResult, tune_surcharge
+from .core.values import finite_float
 from .history import async_backfill_presets, async_seed_store
 from .inputs import InputReader
 from .language import PlannerTexts
@@ -130,10 +131,7 @@ MISSING = (STATE_UNAVAILABLE, STATE_UNKNOWN)
 def _number(state: State | None) -> float | None:
     if state is None or state.state in MISSING:
         return None
-    try:
-        return float(state.state)
-    except ValueError:
-        return None
+    return finite_float(state.state)
 
 
 def _circulation(state: State | None) -> bool | None:
@@ -146,6 +144,24 @@ def _circulation(state: State | None) -> bool | None:
 def _became_available(event: Event[EventStateChangedData]) -> bool:
     old, new = event.data.get("old_state"), event.data.get("new_state")
     return new is not None and new.state not in MISSING and (old is None or old.state in MISSING)
+
+
+@dataclass(frozen=True)
+class CopUpdate:
+    """The result of one COP calculation. It is made in the executor and applied in the event loop (#88)."""
+
+    cop: CopResult | None
+    cop_flow: CopResult | None
+    cop_pond: CopResult | None
+    outlet_offset: OutletOffset | None
+    efficiency: LiftEfficiency
+    efficiency_flow: LinearEfficiency | None
+    efficiency_pond: LinearEfficiency | None
+    loss: LossFit | None
+    loss_selection: LossSelection | None
+    model_check: str | None
+    flow_mean_w: float | None
+    fresh_loss_fit: LossFit | None  # to be stored by the caller
 
 
 @dataclass
@@ -369,11 +385,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         state = event.data["new_state"]
         if state is None:
             return
-        value: float | None
-        try:
-            value = None if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN) else float(state.state)
-        except ValueError:
-            value = None
+        value = None if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN) else finite_float(state.state)
         t = time.time()
         entity_id = event.data["entity_id"]
         if entity_id == self.links.get(CONF_CIRCULATION):
@@ -594,12 +606,13 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         """The inlet temperature changed: the setpoint for the same decision may change too."""
         async with self._lock:
             pond = self.inputs.pond()
-            if self.data.decision is None or pond is None:
-                return
+            decision = self.data.decision
+            if decision is None or (pond is None and decision.cap is None):
+                return  # without a pond reading only the capped fallback follows the inlet (#85, #90)
             self.data.applied = await self.controller.async_apply(
-                self.data.decision,
+                decision,
                 self._setpoint_base(time.time()),
-                pond,
+                pond if pond is not None else self.target,
                 bool(self.settings[SET_CONTROL]),
                 time.time(),
                 self._started,
@@ -626,21 +639,40 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
 
     # --- COP ---------------------------------------------------------------------------------------
     async def _async_update_cop(self, now: float) -> None:
-        """Recalculate COP and pond loss in the executor, then store a fresh loss fit in the event loop."""
-        fresh = await self.hass.async_add_executor_job(self._update_cop, now)
-        if fresh is not None:
-            self.store.set_loss_fit(fresh)  # schedules a save: must run in the event loop
+        """Recalculate COP and pond loss in the executor, then apply the result in the event loop."""
+        update = await self.hass.async_add_executor_job(self._calculate_cop, now)
+        self._apply_cop(update)
 
-    def _update_cop(self, now: float) -> LossFit | None:
-        """Recalculate COP and pond loss (executor); returns the fresh loss fit, which the caller stores.
+    def _apply_cop(self, update: CopUpdate) -> None:
+        """Publish a COP calculation (event loop): the executor never writes shared state or the store."""
+        d = self.data
+        d.efficiency_flow, d.efficiency_pond, d.efficiency = (
+            update.efficiency_flow,
+            update.efficiency_pond,
+            update.efficiency,
+        )
+        self.params.efficiency = update.efficiency
+        d.cop_flow, d.cop_pond, d.loss, d.outlet_offset = (
+            update.cop_flow,
+            update.cop_pond,
+            update.loss,
+            update.outlet_offset,
+        )
+        d.loss_selection, d.cop, d.model_check = update.loss_selection, update.cop, update.model_check
+        d.flow_mean_w = update.flow_mean_w
+        if update.fresh_loss_fit is not None:
+            self.store.set_loss_fit(update.fresh_loss_fit)  # schedules a save: must run in the event loop
 
-        Nothing here may touch the store's save timers: they belong to the event loop."""
+    def _calculate_cop(self, now: float) -> CopUpdate:
+        """Calculate COP and pond loss (executor). Only reads; the caller applies the result (#84, #88)."""
         window = float(self.options[OPT_COP_WINDOW])
         capacity = capacity_kwh_per_k(self.settings[SET_VOLUME])
         flow = self.settings[SET_FLOW]
-        offset = outlet_offset(self.store.buckets, now, self.options.get(OPT_COP_OUTLET_CORRECTION))
+        method = self.settings[SET_COP_METHOD]
+        buckets, samples = self.store.buckets, self.store.samples  # replaced, never changed in place
+        offset = outlet_offset(buckets, now, self.options.get(OPT_COP_OUTLET_CORRECTION))
         flow_result = cop_flow(
-            self.store.buckets,
+            buckets,
             flow,
             now,
             window,
@@ -648,13 +680,13 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             inlet=self.options[OPT_COP_INLET],
             offset=offset.offset or 0.0,
         )
-        hours = hourly(self.store.samples, self.hass.config.time_zone, self.classifier)
+        hours = hourly(samples, self.hass.config.time_zone, self.classifier)
         fresh = fit_loss(hours, capacity, now) if capacity else None
         selection = select_loss(fresh, self.store.loss_fit, capacity, loss_hours(hours, now))
         loss = selection.fit
         pond_result = cop_pond(hours, loss, capacity, now, window)
         eff_flow_result = cop_flow(
-            self.store.buckets,
+            buckets,
             flow,
             now,
             EFFICIENCY_DAYS,
@@ -663,21 +695,26 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
             offset=offset.offset or 0.0,
         )
         eff_pond_result = cop_pond(hours, loss, capacity, now, EFFICIENCY_DAYS)
-        d = self.data
-        d.efficiency_flow = fit_efficiency(eff_flow_result, "flow")
-        d.efficiency_pond = fit_efficiency(eff_pond_result, "pond")
-        d.efficiency = combine_efficiency(self.settings[SET_COP_METHOD], d.efficiency_flow, d.efficiency_pond)
-        self.params.efficiency = d.efficiency
-        d.cop_flow, d.cop_pond, d.loss, d.outlet_offset = flow_result, pond_result, loss, offset
-        d.loss_selection = selection
-        d.cop = combine(self.settings[SET_COP_METHOD], flow_result, pond_result)
-        d.model_check = model_check(self.params, flow_result, pond_result)
-        counted = [b for b in self.store.buckets if now - window * 86400 <= b.t < now and b.seconds]
+        efficiency_flow = fit_efficiency(eff_flow_result, "flow")
+        efficiency_pond = fit_efficiency(eff_pond_result, "pond")
+        efficiency = combine_efficiency(method, efficiency_flow, efficiency_pond)
+        counted = [b for b in buckets if now - window * 86400 <= b.t < now and b.seconds]
         seconds = sum(b.seconds for b in counted)
-        d.flow_mean_w = (
-            sum(b.heat_per_flow_kwh for b in counted) * flow / seconds * 3.6e6 if flow and seconds else None
+        heat = sum(b.heat_per_flow_kwh for b in counted)
+        return CopUpdate(
+            cop=combine(method, flow_result, pond_result),
+            cop_flow=flow_result,
+            cop_pond=pond_result,
+            outlet_offset=offset,
+            efficiency=efficiency,
+            efficiency_flow=efficiency_flow,
+            efficiency_pond=efficiency_pond,
+            loss=loss,
+            loss_selection=selection,
+            model_check=model_check(replace(self.params, efficiency=efficiency), flow_result, pond_result),
+            flow_mean_w=heat * flow / seconds * 3.6e6 if flow and seconds else None,
+            fresh_loss_fit=fresh,
         )
-        return fresh
 
     # --- learning ----------------------------------------------------------------------------------
     async def async_learn(self) -> None:

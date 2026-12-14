@@ -6,8 +6,8 @@ The history comes from a `HistorySource`; in Home Assistant that is an adapter a
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from .samples import RETENTION_DAYS, Sample, fill_presets, merge, prune, to_quarters
@@ -69,14 +69,27 @@ def seed(
     return SeedResult(merged, len(merged) - len(existing))
 
 
-def backfill_presets(samples: list[Sample], source: HistorySource, climate: str, now: float) -> int:
-    """Fill the preset of stored samples that have none (stored before the preset was recorded).
+def backfill_presets(
+    samples: list[Sample], source: HistorySource, climate: str, now: float
+) -> dict[float, str]:
+    """The preset (by quarter start) of stored samples that have none (stored before it was recorded).
 
     Reads the preset history from the first such sample on; samples older than the history stay None.
-    Changes the samples in place and returns how many were filled.
+    Works on copies: it may run in another thread, so the caller applies the result (`apply_presets`).
     """
-    missing = [s for s in samples if s.preset is None]
+    missing = [replace(s) for s in samples if s.preset is None]
     if not missing:
-        return 0
+        return {}
     points = source.attribute(climate, "preset_mode", missing[0].t, now)
-    return fill_presets(missing, points)
+    fill_presets(missing, points)
+    return {s.t: s.preset for s in missing if s.preset is not None}
+
+
+def apply_presets(samples: list[Sample], presets: Mapping[float, str]) -> int:
+    """Set the preset of the samples that still have none; returns how many were set."""
+    filled = 0
+    for s in samples:
+        if s.preset is None and s.t in presets:
+            s.preset = presets[s.t]
+            filled += 1
+    return filled
