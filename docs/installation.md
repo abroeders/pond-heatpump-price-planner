@@ -69,6 +69,8 @@ steps. The first two are required; you can add the others later with *Reconfigur
 
 ### Step 1: name and water (required)
 
+![Step 1 of the setup: name and water type](images/ha-install-water.png)
+
 | Field | Pick | Without it |
 |---|---|---|
 | Name | anything, e.g. "Pond" or "Pool" | – |
