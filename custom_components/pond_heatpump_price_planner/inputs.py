@@ -36,6 +36,7 @@ from .core.forecasts import OutdoorForecast, SolarSurplus, solar_intervals, surp
 from .core.prices import PriceTransform, parse_intervals
 from .core.pricing import PriceSeries, current_price, price_series
 from .core.timeseries import Interval, quarter_values
+from .core.values import finite_float
 
 _LOGGER = logging.getLogger(__name__)
 WEATHER_CACHE = 3600.0  # s
@@ -59,10 +60,7 @@ class InputReader:
         state = self.hass.states.get(entity_id)
         if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             return None
-        try:
-            return float(state.state)
-        except ValueError:
-            return None
+        return finite_float(state.state)
 
     def age(self, key: str, now: float) -> float:
         """Seconds since the linked entity last reported (infinite if unknown)."""
@@ -135,9 +133,9 @@ class InputReader:
                 points = []
                 for item in forecast:
                     when = dt_util.parse_datetime(str(item.get("datetime")))
-                    temp = item.get("temperature")
+                    temp = finite_float(item.get("temperature"))
                     if when is not None and temp is not None:
-                        points.append((when.timestamp(), float(temp)))
+                        points.append((when.timestamp(), temp))
                 self._weather_points = sorted(points)
                 self._weather_at = now
             except (HomeAssistantError, ValueError) as err:

@@ -593,3 +593,17 @@ async def test_missing_pond_temperature_raises_a_notification_and_caps_the_setpo
     await coordinator.async_replan()
     await hass.async_block_till_done()
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_a_nan_pond_temperature_counts_as_missing(hass: HomeAssistant, pond_states) -> None:
+    """`nan` parses as a float, but must not switch off the safety rules or break the setpoint (#87)."""
+    from .conftest import POND
+
+    entry = await setup(hass)
+    hass.data["_entry_id"] = entry.entry_id
+    coordinator = entry.runtime_data
+    hass.states.async_set(POND, "nan", {"device_class": "temperature", "unit_of_measurement": "°C"})
+    await coordinator.async_replan()
+    await hass.async_block_till_done()
+    assert coordinator.data.decision.reason == "no_pond_temperature"
+    assert coordinator.data.decision.mode == "low"

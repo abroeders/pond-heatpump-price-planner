@@ -11,16 +11,14 @@ from homeassistant.components.recorder import get_instance, history
 from homeassistant.core import HomeAssistant, State
 
 from .core.seeding import SeedEntities, Series, backfill_presets, needs_seed, seed
+from .core.values import finite_float
 from .storage import PlannerStore
 
 _LOGGER = logging.getLogger(__name__)
 
 
 def _number(state: State) -> float | None:
-    try:
-        return float(state.state)
-    except (TypeError, ValueError):
-        return None
+    return finite_float(state.state)
 
 
 class RecorderHistory:

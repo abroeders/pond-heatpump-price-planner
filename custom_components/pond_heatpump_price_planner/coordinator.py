@@ -116,6 +116,7 @@ from .core.seeding import SeedEntities
 from .core.setpoint import FilteredBase, OffsetSetpoint
 from .core.tracking import PredictionTracker
 from .core.tuning import TuningResult, tune_surcharge
+from .core.values import finite_float
 from .history import async_backfill_presets, async_seed_store
 from .inputs import InputReader
 from .language import PlannerTexts
@@ -130,10 +131,7 @@ MISSING = (STATE_UNAVAILABLE, STATE_UNKNOWN)
 def _number(state: State | None) -> float | None:
     if state is None or state.state in MISSING:
         return None
-    try:
-        return float(state.state)
-    except ValueError:
-        return None
+    return finite_float(state.state)
 
 
 def _circulation(state: State | None) -> bool | None:
@@ -369,11 +367,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         state = event.data["new_state"]
         if state is None:
             return
-        value: float | None
-        try:
-            value = None if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN) else float(state.state)
-        except ValueError:
-            value = None
+        value = None if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN) else finite_float(state.state)
         t = time.time()
         entity_id = event.data["entity_id"]
         if entity_id == self.links.get(CONF_CIRCULATION):
