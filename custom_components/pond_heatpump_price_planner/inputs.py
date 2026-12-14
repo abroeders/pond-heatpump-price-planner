@@ -96,7 +96,7 @@ class InputReader:
         state = self.hass.states.get(entity_id) if entity_id else None
         if state is None:
             return []
-        return parse_intervals(state.attributes, self.hass.config.time_zone)
+        return parse_intervals(state.attributes, dt_util.get_default_time_zone())
 
     def prices(self, start: float) -> PriceSeries:
         return price_series(
@@ -158,6 +158,6 @@ class InputReader:
         entity_id = self.links.get(CONF_SOLAR_FORECAST)
         state = self.hass.states.get(entity_id) if entity_id else None
         if state is not None:
-            forecast = solar_intervals(state.attributes, self.hass.config.time_zone)
+            forecast = solar_intervals(state.attributes, dt_util.get_default_time_zone())
             forecast_now = quarter_values(forecast, start, 1)[0]
         return SolarSurplus(base_load / 1000).quarters(start, n, now_kw, forecast, forecast_now)

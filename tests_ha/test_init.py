@@ -1,8 +1,12 @@
+import threading
+import time
+from unittest.mock import patch
+
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
-from custom_components.pond_heatpump_price_planner.const import DEFAULT_OPTIONS, DOMAIN
+from custom_components.pond_heatpump_price_planner.const import DEFAULT_OPTIONS, DOMAIN, SET_VOLUME
 from custom_components.pond_heatpump_price_planner.core.cop import LossFit
 from custom_components.pond_heatpump_price_planner.storage import PlannerStore
 
@@ -527,3 +531,26 @@ async def test_cop_pond_sensor_tells_where_the_loss_fit_comes_from(hass: HomeAss
     assert attributes["loss_source"] == "none"  # no history, so no fresh and no stored fit
     assert attributes["loss_hours"] == 0 and attributes["loss_fitted_at"] is None
     assert attributes["loss_hours_needed"] == 48
+
+
+async def test_a_fresh_loss_fit_is_stored_in_the_event_loop(hass: HomeAssistant, pond_states) -> None:
+    """`_update_cop` runs in the executor; the store's save timers belong to the event loop (#84)."""
+    entry = await setup(hass)
+    coordinator = entry.runtime_data
+    coordinator.settings[SET_VOLUME] = 20.0
+    fit = LossFit(0.6, 0.2, 100, 1000.0, 24.4)
+    threads: list[int] = []
+    real = coordinator.store.set_loss_fit
+
+    def record(value: LossFit) -> None:
+        threads.append(threading.get_ident())
+        real(value)
+
+    with (
+        patch("custom_components.pond_heatpump_price_planner.coordinator.fit_loss", return_value=fit),
+        patch.object(coordinator.store, "set_loss_fit", record),
+    ):
+        await coordinator._async_update_cop(time.time())
+
+    assert threads == [threading.get_ident()]
+    assert coordinator.store.loss_fit == fit

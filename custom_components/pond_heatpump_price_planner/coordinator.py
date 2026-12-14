@@ -321,7 +321,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                 self.hass, self._on_night, hour=LEARN_TIME[0], minute=LEARN_TIME[1], second=0
             ),
         ]
-        await self.hass.async_add_executor_job(self._update_cop, now)
+        await self._async_update_cop(now)
         if self.params.learned_at is None and len(self.store.samples) >= 96 * 14:
             self.hass.async_create_task(self.async_learn())
         await self.async_replan()
@@ -451,7 +451,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
     async def _on_hour(self, now: datetime) -> None:
         for bucket in self.flow.close_hour(now.timestamp()):
             self.store.add_bucket(bucket)
-        await self.hass.async_add_executor_job(self._update_cop, now.timestamp())
+        await self._async_update_cop(now.timestamp())
         self.async_set_updated_data(self.data)
 
     async def _on_night(self, now: datetime) -> None:
@@ -610,7 +610,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         if key in (SET_TARGET, SET_BAND, SET_COVER, SET_CONTROL):
             self.schedule_replan()
         if key in (SET_VOLUME, SET_FLOW, SET_COP_METHOD, SET_COVER):
-            await self.hass.async_add_executor_job(self._update_cop, time.time())
+            await self._async_update_cop(time.time())
             capacity = capacity_kwh_per_k(self.settings[SET_VOLUME])
             self.data.heat_loss_w_per_k = heat_loss_w_per_k(
                 self.params, bool(self.settings[SET_COVER]), capacity
@@ -621,8 +621,16 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         self.async_set_updated_data(self.data)
 
     # --- COP ---------------------------------------------------------------------------------------
-    def _update_cop(self, now: float) -> None:
-        """Recalculate COP and pond loss (executor)."""
+    async def _async_update_cop(self, now: float) -> None:
+        """Recalculate COP and pond loss in the executor, then store a fresh loss fit in the event loop."""
+        fresh = await self.hass.async_add_executor_job(self._update_cop, now)
+        if fresh is not None:
+            self.store.set_loss_fit(fresh)  # schedules a save: must run in the event loop
+
+    def _update_cop(self, now: float) -> LossFit | None:
+        """Recalculate COP and pond loss (executor); returns the fresh loss fit, which the caller stores.
+
+        Nothing here may touch the store's save timers: they belong to the event loop."""
         window = float(self.options[OPT_COP_WINDOW])
         capacity = capacity_kwh_per_k(self.settings[SET_VOLUME])
         flow = self.settings[SET_FLOW]
@@ -638,8 +646,6 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         )
         hours = hourly(self.store.samples, self.hass.config.time_zone, self.classifier)
         fresh = fit_loss(hours, capacity, now) if capacity else None
-        if fresh is not None:
-            self.store.set_loss_fit(fresh)
         selection = select_loss(fresh, self.store.loss_fit, capacity, loss_hours(hours, now))
         loss = selection.fit
         pond_result = cop_pond(hours, loss, capacity, now, window)
@@ -667,6 +673,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
         d.flow_mean_w = (
             sum(b.heat_per_flow_kwh for b in counted) * flow / seconds * 3.6e6 if flow and seconds else None
         )
+        return fresh
 
     # --- learning ----------------------------------------------------------------------------------
     async def async_learn(self) -> None:
@@ -708,7 +715,7 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                 "at": now,
             }
         self.store.schedule_save()
-        await self.hass.async_add_executor_job(self._update_cop, now)
+        await self._async_update_cop(now)
         await self.async_replan()
 
 

@@ -378,15 +378,15 @@ classDiagram
     }
     class AttributeParser {
         <<interface>>
-        +parse(attributes, tz) list
+        +parse(attributes, tz: tzinfo) list
     }
     class DictListParser {
         +tuple keys
         +tuple value_keys
-        +parse(attributes, tz) list
+        +parse(attributes, tz: tzinfo) list
     }
     class PlainListParser {
-        +parse(attributes, tz) list
+        +parse(attributes, tz: tzinfo) list
     }
     class PriceTransform {
         +float multiplier
@@ -630,9 +630,6 @@ sequenceDiagram
     HA->>Calc: outlet_offset(buckets, now, manual)
     HA->>Calc: cop_flow(buckets, flow, now, window, inlet, offset)
     HA->>Calc: fit_loss(hours, capacity)
-    opt fresh fit accepted
-        HA->>Store: set_loss_fit(fresh)
-    end
     HA->>Calc: select_loss(fresh, store.loss_fit, capacity, loss_hours(hours))
     Calc-->>HA: LossSelection (fit, source, hours, hours needed)
     HA->>Calc: cop_pond(hours, selection.fit, capacity, now, window)
@@ -645,6 +642,24 @@ sequenceDiagram
     HA->>HA: params.efficiency = efficiency
     HA->>HA: replan with f(T_i − outdoor[t]) per quarter and grid temperature
 ```
+
+The calculation above (`_update_cop`) runs in the executor and returns the fresh loss fit. Back in the event
+loop `_async_update_cop` stores it (`set_loss_fit` schedules a save, which must not happen in a worker thread, #84):
+
+```mermaid
+sequenceDiagram
+    participant EL as event loop
+    participant Exec as executor (_update_cop)
+    participant Store as PlannerStore
+    EL->>Exec: _update_cop(now)
+    Exec-->>EL: fresh loss fit, or None
+    opt fresh fit accepted
+        EL->>Store: set_loss_fit(fresh)
+    end
+```
+
+The time zone is passed to `parse_intervals` and `solar_intervals` as a ready-made `tzinfo`
+(`dt_util.get_default_time_zone()`): building a `ZoneInfo` from a name can read from disk (#83).
 
 The efficiency is not stored: it is derived from the COP after every COP update and re-applied to every new
 `ModelParams` (after loading and after learning).

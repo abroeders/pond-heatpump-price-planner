@@ -14,6 +14,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResu
 from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
 from homeassistant.helpers import selector
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_AIR_INLET,
@@ -167,7 +168,7 @@ class PondPlannerConfigFlow(ConfigFlow, domain=DOMAIN):
             if not entity_id:
                 continue
             state = self.hass.states.get(entity_id)
-            if state is None or not parse_intervals(state.attributes, self.hass.config.time_zone):
+            if state is None or not parse_intervals(state.attributes, dt_util.get_default_time_zone()):
                 return {key: "price_not_recognised"}
         return {}
 
