@@ -724,6 +724,7 @@ classDiagram
     class Decision {
         +str mode
         +str reason
+        +Optional~float~ cap
     }
     class SetpointStrategy {
         <<interface>>
@@ -779,6 +780,7 @@ classDiagram
         +async_release()
         +check_following(measured_mode, now) bool
         +check_power(measured_mode, now) bool
+        +check_pond_sensor(missing, entity)
     }
     class ApplyResult {
         +Optional~float~ setpoint
@@ -831,6 +833,7 @@ sequenceDiagram
     Co->>Guard: decide(plan mode, pond, ...)
     Guard-->>Co: Decision
     Co->>Ctl: async_apply(decision, inlet, pond, control, now, running)
+    Note over Ctl: decision.cap (no pond temperature): inlet and pond are clamped to the cap first (#85)
     Ctl->>SP: setpoint(mode, inlet, pond, min, max, step, running)
     Note over SP: not running and a heating mode: start offset (+2)
     SP-->>Ctl: setpoint
@@ -855,6 +858,10 @@ sequenceDiagram
     Co->>Ctl: check_power(measured mode, now)
     opt high or boost on low power (low or boost low) for 2 h
         Ctl->>IR: create repair issue (heat_pump_underpowered)
+    end
+    Co->>Ctl: check_pond_sensor(reason is no_pond_temperature, sensor) (#85)
+    opt water temperature missing
+        Ctl->>IR: create repair issue (pond_sensor_missing, notification only)
     end
 ```
 

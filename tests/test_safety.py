@@ -25,10 +25,16 @@ def test_plan_is_followed_inside_the_band():
     assert decide(SafetyGuard(), 15.0, "low") == Decision("low", PLAN)
 
 
+def test_without_a_pond_temperature_the_target_caps_the_setpoint():
+    g = SafetyGuard()
+    assert decide(g, None, target=14.0).cap == 14.0
+    assert decide(g, 15.0).cap is None  # a valid, fresh temperature: no cap
+
+
 def test_missing_or_stale_pond_temperature_gives_low():
     g = SafetyGuard()
-    assert decide(g, None) == Decision("low", NO_POND_TEMPERATURE)
-    assert decide(g, 15.0, pond_age=7 * 3600) == Decision("low", NO_POND_TEMPERATURE)
+    assert decide(g, None) == Decision("low", NO_POND_TEMPERATURE, cap=15.0)
+    assert decide(g, 15.0, pond_age=7 * 3600) == Decision("low", NO_POND_TEMPERATURE, cap=15.0)
     # a sensor that only reports changes may be quiet for hours: that is not missing
     assert decide(g, 15.0, "off", pond_age=3 * 3600) == Decision("off", PLAN)
 

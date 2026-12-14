@@ -6,7 +6,12 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
-from custom_components.pond_heatpump_price_planner.const import DEFAULT_OPTIONS, DOMAIN, SET_VOLUME
+from custom_components.pond_heatpump_price_planner.const import (
+    DEFAULT_OPTIONS,
+    DOMAIN,
+    SET_TARGET,
+    SET_VOLUME,
+)
 from custom_components.pond_heatpump_price_planner.core.cop import LossFit
 from custom_components.pond_heatpump_price_planner.storage import PlannerStore
 
@@ -554,3 +559,37 @@ async def test_a_fresh_loss_fit_is_stored_in_the_event_loop(hass: HomeAssistant,
 
     assert threads == [threading.get_ident()]
     assert coordinator.store.loss_fit == fit
+
+
+async def test_missing_pond_temperature_raises_a_notification_and_caps_the_setpoint(
+    hass: HomeAssistant, pond_states
+) -> None:
+    """The heat pump keeps heating up to the target, but does not follow a rising inlet (#85)."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .conftest import INLET, POND
+
+    entry = await setup(hass)
+    hass.data["_entry_id"] = entry.entry_id
+    coordinator = entry.runtime_data
+    issue_id = f"pond_sensor_missing_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+    calls = async_mock_service(hass, "climate", "set_temperature")
+    hass.states.async_set(CLIMATE, "heat", {**hass.states.get(CLIMATE).attributes, "temperature": 20})
+    switch = state(hass, "switch", "control")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch.entity_id}, blocking=True)
+    hass.states.async_set(POND, "unavailable")
+    hass.states.async_set(INLET, "30", {"device_class": "temperature", "unit_of_measurement": "°C"})
+    await coordinator.async_replan()
+    await hass.async_block_till_done()
+
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue is not None and not issue.is_fixable
+    target = coordinator.settings[SET_TARGET]
+    assert calls and calls[-1].data["temperature"] <= target + 2  # not the inlet of 30 °C plus an offset
+
+    hass.states.async_set(POND, "14.9", {"device_class": "temperature", "unit_of_measurement": "°C"})
+    await coordinator.async_replan()
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None

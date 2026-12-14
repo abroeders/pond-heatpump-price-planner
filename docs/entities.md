@@ -49,7 +49,7 @@ The settings are stored by the integration and survive a restart.
 | `below_band` | the water is below the band: at least low |
 | `far_below_band` | more than 0.3 K below the band: boost when configured, otherwise high (or low if high is not allowed) |
 | `above_band` | above the band: off |
-| `no_pond_temperature` | the temperature sensor is unavailable, or has not reported for 6 h: low |
+| `no_pond_temperature` | the temperature sensor is unavailable, or has not reported for 6 h: low, with the setpoint capped at the target; a repair issue names the sensor |
 | `no_plan` | no plan could be made: simple thermostat |
 
 **`apply_result`**: `sent`, `unchanged`, `dry_run`, `heat_pump_off` (the heat pump itself is switched off),

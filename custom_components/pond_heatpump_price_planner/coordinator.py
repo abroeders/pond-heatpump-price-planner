@@ -110,7 +110,7 @@ from .core.model import ModeClassifier, ModelParams
 from .core.planner import DynamicProgrammingPlanner, Plan, PlanRequest
 from .core.preset import CapacityPreset, preset_strategy
 from .core.pricing import day_ahead_known_until
-from .core.safety import Decision, SafetyGuard, ShortfallTracker
+from .core.safety import NO_POND_TEMPERATURE, Decision, SafetyGuard, ShortfallTracker
 from .core.samples import QUARTER, PowerIntegrator, Sample, quarter_start
 from .core.seeding import SeedEntities
 from .core.setpoint import FilteredBase, OffsetSetpoint
@@ -547,6 +547,10 @@ class PlannerCoordinator(DataUpdateCoordinator[PlannerData]):
                 self._last_mode = decision.mode
             elif not self.settings[SET_CONTROL]:
                 self._last_mode = measured
+            if self.hass.is_running:  # while Home Assistant starts, sensors may not exist yet
+                self.controller.check_pond_sensor(
+                    decision.reason == NO_POND_TEMPERATURE, self.links.get(CONF_POND)
+                )
             mismatch = self.controller.check_following(measured, now) if self.settings[SET_CONTROL] else False
             shortfall = self.controller.check_power(measured, now) if self.settings[SET_CONTROL] else False
             if plan is not None:

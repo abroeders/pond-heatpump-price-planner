@@ -1,7 +1,7 @@
 # Safety when the water temperature sensor drops out
 
 - Issue: #85
-- Status: **draft**
+- Status: **approved**
 - Date: 2026-12-14
 - Follows: `2026-11-17-control-and-safety.md`
 
