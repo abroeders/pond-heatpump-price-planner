@@ -7,6 +7,8 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2026.12.4] - 2026-12-14
+
 ### Fixed
 
 - Without a water temperature (sensor unavailable or silent for 6 hours) the setpoint no longer follows a rising
@@ -306,7 +308,8 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Home Assistant 2026.3 or later.
 
-[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.3...HEAD
+[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.4...HEAD
+[2026.12.4]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.3...v2026.12.4
 [2026.12.3]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.2...v2026.12.3
 [2026.12.2]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.1...v2026.12.2
 [2026.12.1]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.0...v2026.12.1
