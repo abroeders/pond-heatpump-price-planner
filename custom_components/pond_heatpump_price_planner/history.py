@@ -10,7 +10,7 @@ from typing import Any
 from homeassistant.components.recorder import get_instance, history
 from homeassistant.core import HomeAssistant, State
 
-from .core.seeding import SeedEntities, Series, backfill_presets, needs_seed, seed
+from .core.seeding import SeedEntities, Series, apply_presets, backfill_presets, needs_seed, seed
 from .core.values import finite_float
 from .storage import PlannerStore
 
@@ -84,12 +84,13 @@ async def async_backfill_presets(hass: HomeAssistant, store: PlannerStore, clima
     if store.extra.get("presets_backfilled"):
         return 0
     try:
-        filled = await get_instance(hass).async_add_executor_job(
+        presets = await get_instance(hass).async_add_executor_job(
             backfill_presets, store.samples, RecorderHistory(hass), climate, now
         )
     except Exception:  # noqa: BLE001 - optional; without it older quarters count as the efficient preset
         _LOGGER.warning("Could not read the preset history from the recorder")
         return 0
+    filled = apply_presets(store.samples, presets)  # in the event loop, on the samples as they are now
     store.extra["presets_backfilled"] = True
     store.schedule_save()
     if filled:

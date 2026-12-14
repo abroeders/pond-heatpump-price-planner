@@ -1,5 +1,5 @@
 from core.samples import QUARTER, Sample
-from core.seeding import SeedEntities, backfill_presets, needs_seed, seed
+from core.seeding import SeedEntities, apply_presets, backfill_presets, needs_seed, seed
 
 ENTITIES = SeedEntities("sensor.pond", "sensor.outdoor", "sensor.power")
 
@@ -60,8 +60,11 @@ def test_seed_takes_the_preset_from_the_climate_history():
 def test_backfill_presets_reads_from_the_first_sample_without_a_preset():
     samples = [Sample(i * QUARTER, 14, 5, 1100, preset="quiet_heat" if i == 0 else None) for i in range(3)]
     history = FakeHistory({"climate.hp.preset_mode": [(0, "quick_heat")]})
-    assert backfill_presets(samples, history, "climate.hp", 3 * QUARTER) == 2
+    presets = backfill_presets(samples, history, "climate.hp", 3 * QUARTER)
+    assert presets == {QUARTER: "quick_heat", 2 * QUARTER: "quick_heat"}
     assert history.calls == [("climate.hp", "preset_mode", QUARTER, 3 * QUARTER)]
+    assert [s.preset for s in samples] == ["quiet_heat", None, None]  # copies: it runs in another thread
+    assert apply_presets(samples, presets) == 2
     assert [s.preset for s in samples] == ["quiet_heat", "quick_heat", "quick_heat"]
-    assert backfill_presets(samples, history, "climate.hp", 3 * QUARTER) == 0  # nothing missing: no query
+    assert backfill_presets(samples, history, "climate.hp", 3 * QUARTER) == {}  # nothing missing: no query
     assert len(history.calls) == 1

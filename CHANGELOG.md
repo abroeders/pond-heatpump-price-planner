@@ -7,6 +7,14 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+
+- A sensor state of `nan` or `inf` counts as a missing value. A `nan` water temperature used to switch off
+  the safety rules and break the setpoint; it now gives the fallback for a missing water temperature (#87).
+- The COP calculation no longer writes the shared data and model parameters from the executor thread; the
+  result is applied in the event loop (#88).
+- The preset backfill from the recorder no longer changes the stored samples from the recorder thread (#89).
+
 ## [2026.12.4] - 2026-12-14
 
 ### Fixed
