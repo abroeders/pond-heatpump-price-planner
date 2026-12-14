@@ -7,6 +7,17 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2026.12.4] - 2026-12-14
+
+### Fixed
+
+- Without a water temperature (sensor unavailable or silent for 6 hours) the setpoint no longer follows a rising
+  inlet temperature: the heat pump keeps heating on low power, but only up to the target, and a repair issue
+  (a notification) names the missing sensor (#85).
+- The time zone is no longer built from its name on the event loop: the price and PV parsers take a ready-made
+  `tzinfo` (#83).
+- The heat loss fit is stored in the event loop instead of from the executor thread that calculates the COP (#84).
+
 ## [2026.12.3] - 2026-12-06
 
 ### Fixed
@@ -297,7 +308,8 @@ earlier releases used [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Home Assistant 2026.3 or later.
 
-[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.3...HEAD
+[Unreleased]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.4...HEAD
+[2026.12.4]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.3...v2026.12.4
 [2026.12.3]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.2...v2026.12.3
 [2026.12.2]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.1...v2026.12.2
 [2026.12.1]: https://github.com/abroeders/pond-heatpump-price-planner/compare/v2026.12.0...v2026.12.1

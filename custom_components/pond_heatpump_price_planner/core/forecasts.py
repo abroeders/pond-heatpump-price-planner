@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import tzinfo
 from typing import Any
 
 from .prices import DictListParser, parse_intervals
@@ -44,7 +45,7 @@ class OutdoorForecast:
         return out
 
 
-def solar_intervals(attributes: Mapping[str, Any], tz: str) -> list[Interval]:
+def solar_intervals(attributes: Mapping[str, Any], tz: tzinfo) -> list[Interval]:
     """PV forecast in kW per interval: 'forecast' lists with 'w' (W) first, else raw lists in kWh/h."""
     watts = parse_intervals(attributes, tz, (DictListParser(keys=("forecast",), value_keys=("w", "watts")),))
     if watts:

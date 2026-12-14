@@ -5,7 +5,7 @@ import pytest
 from core.prices import DictListParser, PriceTransform, parse_intervals
 from core.timeseries import Interval, close_intervals, last_known_end, quarter_values
 
-TZ = "Europe/Amsterdam"
+TZ = ZoneInfo("Europe/Amsterdam")
 
 
 def ts(iso: str) -> float:
@@ -59,7 +59,7 @@ def test_grid_reward_style_reads_raw_list():
 def test_plain_lists_from_local_midnight():
     attrs = {"today": [0.1] * 24, "tomorrow": [0.2] * 96}
     iv = parse_intervals(attrs, TZ)
-    zone = ZoneInfo(TZ)
+    zone = TZ
     midnight = datetime.combine(datetime.now(zone).date(), datetime.min.time(), zone).timestamp()
     assert iv[0].start == midnight and iv[0].end - iv[0].start == 3600
     assert len(iv) == 24 + 96 and iv[-1].end - iv[-1].start == 900

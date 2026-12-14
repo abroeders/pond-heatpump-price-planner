@@ -510,6 +510,10 @@
     "heat_pump_underpowered": {
       "title": "Warmtepomp blijft op laag vermogen",
       "description": "{entity} blijft al twee uur op laag vermogen terwijl de planner hoog vermogen vraagt. Controleer of de warmtepomp niet door een andere instelling wordt beperkt en of de hoog-offset in de opties groot genoeg is voor deze warmtepomp."
+    },
+    "pond_sensor_missing": {
+      "title": "Watertemperatuursensor ontbreekt",
+      "description": "{entity} is niet beschikbaar of heeft al 6 uur niets gemeld, dus de planner kent de watertemperatuur niet. De warmtepomp blijft verwarmen, maar alleen tot de streeftemperatuur en zonder op prijs te plannen. Controleer de sensor, bijvoorbeeld de batterij of de verbinding."
     }
   }
 }

@@ -22,6 +22,18 @@ Download diagnostics*).
 **Fix.** Check that the temperature sensor has a numeric state. Look in *Settings → System → Logs* for messages from
 `pond_heatpump_price_planner`.
 
+## A repair issue says the water temperature sensor is missing
+
+**Cause.** The water temperature sensor is unavailable, or has not reported for 6 hours (a dead battery or a lost
+connection, for example). The mode sensor shows the reason `no_pond_temperature`.
+
+**What the heat pump does meanwhile.** It keeps heating on low power, but only up to the target temperature,
+with its own inlet temperature as the thermostat, and without planning on price. There is no time limit.
+
+**Fix.** Repair or replace the sensor. The issue disappears by itself when a valid temperature is back, and the
+planner continues as normal at once. The issue is a notification only: to stop the planner meanwhile, turn the
+*Control* switch off.
+
 ## `price_status` is `limited_prices` or `no_prices`
 
 **Cause.** The price sensor has fewer than 4 hours of prices left, or none. This happens shortly before

@@ -32,6 +32,7 @@ _LOGGER = logging.getLogger(__name__)
 
 ISSUE_NOT_FOLLOWING = "heat_pump_not_following"
 ISSUE_UNDERPOWERED = "heat_pump_underpowered"
+ISSUE_NO_POND_TEMPERATURE = "pond_sensor_missing"
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,7 @@ class HeatPumpController:
         self.shortfall = shortfall or ShortfallTracker()
         self.repair_raised = False
         self.power_repair_raised = False
+        self.sensor_repair_raised = False
 
     def _climate(self):
         state = self.hass.states.get(self.climate_entity)
@@ -78,6 +80,9 @@ class HeatPumpController:
         if state is None:
             return None
         attrs = state.attributes
+        if decision.cap is not None:  # no water temperature: never follow a reading above the cap
+            pond = min(pond, decision.cap)
+            inlet = None if inlet is None else min(inlet, decision.cap)
         return self.strategy.setpoint(
             decision.mode,
             inlet,
@@ -166,6 +171,23 @@ class HeatPumpController:
             ir.async_delete_issue(self.hass, DOMAIN, f"{ISSUE_NOT_FOLLOWING}_{self.entry_id}")
             self.repair_raised = False
         return mismatch
+
+    def check_pond_sensor(self, missing: bool, entity: str | None) -> None:
+        """Raise a notification while the water temperature is missing; clear it when it is back."""
+        if missing and not self.sensor_repair_raised:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                f"{ISSUE_NO_POND_TEMPERATURE}_{self.entry_id}",
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_NO_POND_TEMPERATURE,
+                translation_placeholders={"entity": entity or "-"},
+            )
+            self.sensor_repair_raised = True
+        elif not missing and self.sensor_repair_raised:
+            ir.async_delete_issue(self.hass, DOMAIN, f"{ISSUE_NO_POND_TEMPERATURE}_{self.entry_id}")
+            self.sensor_repair_raised = False
 
     def check_power(self, measured_mode: str | None, now: float) -> bool:
         """Track high or boost on low power; raise or clear the repair issue. Returns the shortfall."""

@@ -84,7 +84,7 @@ async def test_lists_are_continuous_when_the_clock_changes(
     freezer.move_to(moment)
     _, _, attrs = render(hass)
     assert len(attrs["raw_today"]) == today_hours
-    intervals = parse_intervals(attrs, TZ)
+    intervals = parse_intervals(attrs, ZoneInfo(TZ))
     assert all(a.end == b.start for a, b in zip(intervals, intervals[1:], strict=False))  # no gaps
 
 
@@ -92,7 +92,7 @@ async def test_price_list_is_recognised_and_matches_the_rules(hass: HomeAssistan
     await setup_templates(hass)
     freezer.move_to("2026-05-13 12:00:00+02:00")  # Wednesday; tomorrow is Ascension Day
     variables, _, attrs = render(hass)
-    intervals = parse_intervals(attrs, TZ)
+    intervals = parse_intervals(attrs, ZoneInfo(TZ))
     assert len(intervals) == 48
     zone = ZoneInfo(TZ)
     for interval in intervals:
